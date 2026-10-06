@@ -1,0 +1,98 @@
+version: "3.8"
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: mmo-tools-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mmo_tools
+      POSTGRES_USER: mmo_user
+      POSTGRES_PASSWORD: mmo_password_change_in_production
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mmo_user -d mmo_tools"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mmo-network
+
+  # FastAPI Backend
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mmo-tools-backend
+    restart: unless-stopped
+    environment:
+      # Database configuration
+      DATABASE_URL: postgresql://mmo_user:mmo_password_change_in_production@postgres:5432/mmo_tools
+
+      # Redis configuration
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      REDIS_PASSWORD: ""
+
+      # API configuration
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+
+      # CORS origins
+      CORS_ORIGINS: http://localhost:1420,tauri://localhost
+
+      # MoneyPrinterTurbo integration (optional)
+      MONEYPRINTER_API_URL: http://127.0.0.1:8080
+    ports:
+      - "8000:8000"
+    volumes:
+      # Mount code for hot reload during development
+      - ./:/app
+      # Persist uploads and outputs
+      - ./uploads:/app/uploads
+      - ./output:/app/output
+      - ./temp:/app/temp
+      - ./logs:/app/logs
+      # Mount host user directory for channel output paths
+      - /Users/sokhorn/Sokhorn/MMO:/Users/sokhorn/Sokhorn/MMO
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - mmo-network
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Redis (optional, for Celery task queue)
+  redis:
+    image: redis:7-alpine
+    container_name: mmo-tools-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - mmo-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  mmo-network:
+    driver: bridge
