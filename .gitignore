@@ -1,0 +1,37 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Database
+*.db
+*.sqlite3
+
+# Logs
+*.log
+logs/
+
+# Media & Downloads
+*.mp4
+*.m3u8
+*.m4s
+*.webm
+downloads/
+research/downloads/
+research/m3u8_link.txt
+# Ignore transport streams only in download folders
+downloads/*.ts
+research/downloads/*.ts
+
+# Node / frontend
+node_modules/
+dist/
+
+# OS
+.DS_Store
+Thumbs.db

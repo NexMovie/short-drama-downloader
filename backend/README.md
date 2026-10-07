@@ -63,6 +63,43 @@ Once running, visit:
 
 ## 📚 API Endpoints
 
+### 🎬 Movie & Drama Content
+
+- `POST /api/movie/content` - Extract full movie/drama details, synopsis, poster, and all episode streaming links.
+- `GET /api/movie/content?url=<drama_url>` - Same as POST via query string.
+- `GET /api/movie/supported-platforms` - List supported platforms (`ShortFlix`, `ReelShort`).
+- `GET /api/movie/detect?url=<drama_url>` - Detect platform from URL.
+
+**Request Body (`POST /api/movie/content`)**:
+```json
+{
+  "url": "https://www.shortflix.net/id/videos/what-the-demon-lord-is-a-cat"
+}
+```
+
+**Response Format**:
+```json
+{
+  "platform": "shortflix",
+  "title": "What? The Demon Lord Is a CAT?",
+  "slug": "what-the-demon-lord-is-a-cat",
+  "description": "A mighty demon lord falls, reborn as a soft kitten...",
+  "poster": "https://cdn1.nsstorage.space/.../cover.webp",
+  "total_episodes": 68,
+  "source_url": "https://www.shortflix.net/id/videos/what-the-demon-lord-is-a-cat",
+  "episodes": [
+    {
+      "episode_number": 1,
+      "title": "Episode 1",
+      "stream_url": "https://cdn1.nsstorage.space/.../hls/...m3u8",
+      "thumbnail": "https://cdn1.nsstorage.space/.../cover.webp",
+      "duration": 75,
+      "quality": "1080p"
+    }
+  ]
+}
+```
+
 ### Task Management
 
 - `GET /api/tasks` - Get all tasks

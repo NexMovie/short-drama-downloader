@@ -1,0 +1,11 @@
+.venv/
+venv/
+.env
+.env.*
+__pycache__/
+**/__pycache__/
+*.py[cod]
+**/*.py[cod]
+tests/
+*.log
+.DS_Store

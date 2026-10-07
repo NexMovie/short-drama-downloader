@@ -2,36 +2,36 @@
 Database configuration and session management
 """
 from sqlalchemy import create_engine
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.pool import StaticPool
 import os
 from dotenv import load_dotenv
 
 load_dotenv()
 
-# Get database URL from environment
+# Get database URL from environment or default to SQLite for local development
 DATABASE_URL = os.getenv("DATABASE_URL")
 
-if not DATABASE_URL or not DATABASE_URL.startswith("postgresql"):
-    # Enforce PostgreSQL
-    raise RuntimeError("DATABASE_URL must be a PostgreSQL connection string starting with 'postgresql://'")
+if not DATABASE_URL:
+    DATABASE_URL = "sqlite:///./mmo_tools.db"
 
-# Create engine for PostgreSQL
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
-)
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool
+    )
+else:
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,
+        pool_size=10,
+        max_overflow=20,
+    )
 
-# Create session factory
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-# Base class for models
 Base = declarative_base()
 
-# Dependency to get DB session
 def get_db():
     db = SessionLocal()
     try:

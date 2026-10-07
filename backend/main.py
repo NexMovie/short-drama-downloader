@@ -21,19 +21,13 @@ from services.reelshort import ReelShortService
 from database import get_db, engine, Base
 from models.task import TaskModel, YouTubeShortModel, ChannelConfigModel, TaskStatus as DBTaskStatus, TaskType as DBTaskType
 from redis_config import get_redis, close_redis, RedisCache
-from models.viral_content import ViralContent
-from services.video.video_controller import router as video_router
-from services.setting.setting_controller import router as setting_router
-from services.google.google_auth_controller import router as google_auth_router
-from services.config_controller import router as config_router
-from services.social.social_controller import router as social_router
-from services.social.viral_controller import router as viral_router
 
+from services.movie.movie_controller import router as movie_router
 from services.video.browse_controller import router as browse_router
 
 app = FastAPI(
-    title="MMO Tools Backend API",
-    description="Backend bridge for Sora Watermark tools",
+    title="Short Drama & Movie API",
+    description="REST API for extracting and showing movie content, drama episodes, and streaming links",
     version="1.0.0"
 )
 
@@ -47,12 +41,7 @@ app.add_middleware(
 )
 
 # Include Routers
-app.include_router(video_router)
-app.include_router(setting_router)
-app.include_router(google_auth_router)
-app.include_router(config_router)
-app.include_router(social_router)
-app.include_router(viral_router)
+app.include_router(movie_router)
 app.include_router(browse_router)
 
 

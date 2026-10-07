@@ -193,7 +193,9 @@ import { useBrowseStore } from '../stores/browseStore';
 
 const browseStore = useBrowseStore();
 const router = useRouter();
-const services = ref<string[]>(['ReelShort', 'MovieBox']);
+const services = ref<string[]>([
+  'ReelShort', 'ShortFlix', 'DramaBox', 'NetShort', 'ShortMax', 'GoodShort', 'FlexTV'
+]);
 const languages = ref<string[]>([]);
 const activeService = ref('ReelShort');
 const activeLanguage = ref('English');
@@ -213,8 +215,14 @@ const searchQuery = ref('');
 
 const fetchMetadata = async () => {
   try {
-    const l = await BrowseService.getLanguages();
+    const [l, s] = await Promise.all([
+      BrowseService.getLanguages(),
+      BrowseService.getServices()
+    ]);
     languages.value = l;
+    if (s && s.length) {
+      services.value = s;
+    }
   } catch (error) {
     console.error('Failed to fetch metadata:', error);
     languages.value = ['English', 'Indonesian', 'Spanish', 'Portuguese', 'German', 'French', 'Filipino', 'Thai', 'Vietnamese', 'Korean', 'Japanese', 'Malay', 'Chinese'];
