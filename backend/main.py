@@ -200,7 +200,7 @@ async def update_task_progress(task_id: int, progress: int, status: TaskStatus =
 
 
 
-async def download_external_video(url: str, filename: str, output_dir: str = "./output/videos") -> str:
+async def download_external_video(url: str, filename: str, output_dir: str = "/tmp/output/videos" if os.getenv("VERCEL") else "./output/videos") -> str:
     """Download a video from an external URL to the local storage"""
     os.makedirs(output_dir, exist_ok=True)
     
@@ -349,8 +349,8 @@ async def debug_files():
 
 # ==================== File Upload ====================
 
-# Create uploads directory
-UPLOAD_DIR = "./uploads/videos"
+# Create uploads directory (Vercel functions only have a writable /tmp)
+UPLOAD_DIR = "/tmp/uploads/videos" if os.getenv("VERCEL") else "./uploads/videos"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @app.post("/api/upload-video")
