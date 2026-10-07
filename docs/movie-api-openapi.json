@@ -1,0 +1,2184 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Short Drama & Movie API",
+    "description": "High-performance, modular REST API to extract and display short drama movie contents, episodes, and stream URLs.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/movie/content": {
+      "post": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "Show movie content by URL (POST)",
+        "description": "Extract complete drama/movie content including:\n- Title, synopsis, and cover poster\n- Total episodes count\n- Full list of episodes with direct HLS (.m3u8) streaming URLs and thumbnails\n\nSupports: ShortFlix, ReelShort (auto-detected).",
+        "operationId": "get_movie_content_post_api_v1_movie_content_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieContentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieContentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "Show movie content by URL (GET)",
+        "description": "Extract complete drama/movie content via query string parameter.",
+        "operationId": "get_movie_content_get_api_v1_movie_content_get",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The drama or movie URL",
+              "title": "Url"
+            },
+            "description": "The drama or movie URL"
+          },
+          {
+            "name": "episode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Resolve a fresh stream for this episode number",
+              "title": "Episode"
+            },
+            "description": "Resolve a fresh stream for this episode number"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieContentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/movie/trending": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "Get trending / popular dramas",
+        "description": "Get top trending and popular short drama movies across platforms.",
+        "operationId": "get_trending_api_v1_movie_trending_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "description": "Max trending items to return",
+              "default": 15,
+              "title": "Limit"
+            },
+            "description": "Max trending items to return"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by platform: 'reelshort', 'shortflix', or null for all",
+              "title": "Platform"
+            },
+            "description": "Filter by platform: 'reelshort', 'shortflix', or null for all"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrendingResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/movie/list": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "List movies with pagination & filters",
+        "description": "Browse paginated drama movies with flexible filtering:\n- Filter by **genre** (e.g. CEO, Billionaire, Romance, Werewolf, Alpha, Mafia, Revenge)\n- Filter by **platform** (ReelShort, ShortFlix)\n- Search by keyword",
+        "operationId": "get_movie_list_api_v1_movie_list_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Page number",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Items per page",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Items per page"
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by genre, e.g. CEO, Werewolf, Romance, Mafia",
+              "title": "Genre"
+            },
+            "description": "Filter by genre, e.g. CEO, Werewolf, Romance, Mafia"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by platform: 'reelshort', 'shortflix'",
+              "title": "Platform"
+            },
+            "description": "Filter by platform: 'reelshort', 'shortflix'"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search keyword in title or description",
+              "title": "Search"
+            },
+            "description": "Search keyword in title or description"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/movie/genres": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "List available genres with movie counts",
+        "description": "List all available genres and categories with movie count per genre.",
+        "operationId": "get_genres_api_v1_movie_genres_get",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional platform filter: 'reelshort', 'shortflix'",
+              "title": "Platform"
+            },
+            "description": "Optional platform filter: 'reelshort', 'shortflix'"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/movie/genres/{genre_slug}": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "Get movies by specific genre",
+        "description": "Convenient shortcut endpoint to retrieve all movies under a specific genre slug.\nExample slugs: `ceo`, `billionaire`, `werewolf`, `romance`, `mafia`, `revenge`, `hidden-identity`.",
+        "operationId": "get_movies_by_genre_api_v1_movie_genres__genre_slug__get",
+        "parameters": [
+          {
+            "name": "genre_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Genre Slug"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Page number",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Items per page",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Items per page"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional platform filter",
+              "title": "Platform"
+            },
+            "description": "Optional platform filter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/movie/supported-platforms": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "List supported platforms",
+        "description": "List platforms supported by this API along with example URLs.",
+        "operationId": "get_supported_platforms_api_v1_movie_supported_platforms_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformInfo"
+                  },
+                  "type": "array",
+                  "title": "Response Get Supported Platforms Api V1 Movie Supported Platforms Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/movie/detect": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "Detect platform from URL",
+        "description": "Test URL and return detected platform name.",
+        "operationId": "detect_platform_api_v1_movie_detect_get",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Target URL",
+              "title": "Url"
+            },
+            "description": "Target URL"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectPlatformResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/browse": {
+      "get": {
+        "tags": [
+          "Browse & Catalog"
+        ],
+        "summary": "Browse drama shelves and banners",
+        "description": "Browse catalog shelves, trending banners, and top short dramas.",
+        "operationId": "get_browse_list_api_v1_browse_get",
+        "parameters": [
+          {
+            "name": "service",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Service name",
+              "default": "ReelShort",
+              "title": "Service"
+            },
+            "description": "Service name"
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Target language",
+              "default": "English",
+              "title": "Language"
+            },
+            "description": "Target language"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/browse/services": {
+      "get": {
+        "tags": [
+          "Browse & Catalog"
+        ],
+        "summary": "List browse services",
+        "description": "List available catalog platforms.",
+        "operationId": "get_services_api_v1_browse_services_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Get Services Api V1 Browse Services Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/browse/languages": {
+      "get": {
+        "tags": [
+          "Browse & Catalog"
+        ],
+        "summary": "List supported languages",
+        "description": "List available catalog languages.",
+        "operationId": "get_languages_api_v1_browse_languages_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Get Languages Api V1 Browse Languages Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/browse/shelf": {
+      "get": {
+        "tags": [
+          "Browse & Catalog"
+        ],
+        "summary": "Get shelf category details",
+        "description": "Paginate through all drama movies in a specific shelf category.",
+        "operationId": "get_shelf_list_api_v1_browse_shelf_get",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Shelf category page URL",
+              "title": "Url"
+            },
+            "description": "Shelf category page URL"
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Service name",
+              "default": "ReelShort",
+              "title": "Service"
+            },
+            "description": "Service name"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Page number",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelfDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/movie/content": {
+      "post": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "Show movie content by URL (POST)",
+        "description": "Extract complete drama/movie content including:\n- Title, synopsis, and cover poster\n- Total episodes count\n- Full list of episodes with direct HLS (.m3u8) streaming URLs and thumbnails\n\nSupports: ShortFlix, ReelShort (auto-detected).",
+        "operationId": "get_movie_content_post_api_movie_content_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieContentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieContentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "Show movie content by URL (GET)",
+        "description": "Extract complete drama/movie content via query string parameter.",
+        "operationId": "get_movie_content_get_api_movie_content_get",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The drama or movie URL",
+              "title": "Url"
+            },
+            "description": "The drama or movie URL"
+          },
+          {
+            "name": "episode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Resolve a fresh stream for this episode number",
+              "title": "Episode"
+            },
+            "description": "Resolve a fresh stream for this episode number"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieContentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/movie/trending": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "Get trending / popular dramas",
+        "description": "Get top trending and popular short drama movies across platforms.",
+        "operationId": "get_trending_api_movie_trending_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "description": "Max trending items to return",
+              "default": 15,
+              "title": "Limit"
+            },
+            "description": "Max trending items to return"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by platform: 'reelshort', 'shortflix', or null for all",
+              "title": "Platform"
+            },
+            "description": "Filter by platform: 'reelshort', 'shortflix', or null for all"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrendingResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/movie/list": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "List movies with pagination & filters",
+        "description": "Browse paginated drama movies with flexible filtering:\n- Filter by **genre** (e.g. CEO, Billionaire, Romance, Werewolf, Alpha, Mafia, Revenge)\n- Filter by **platform** (ReelShort, ShortFlix)\n- Search by keyword",
+        "operationId": "get_movie_list_api_movie_list_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Page number",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Items per page",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Items per page"
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by genre, e.g. CEO, Werewolf, Romance, Mafia",
+              "title": "Genre"
+            },
+            "description": "Filter by genre, e.g. CEO, Werewolf, Romance, Mafia"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by platform: 'reelshort', 'shortflix'",
+              "title": "Platform"
+            },
+            "description": "Filter by platform: 'reelshort', 'shortflix'"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search keyword in title or description",
+              "title": "Search"
+            },
+            "description": "Search keyword in title or description"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/movie/genres": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "List available genres with movie counts",
+        "description": "List all available genres and categories with movie count per genre.",
+        "operationId": "get_genres_api_movie_genres_get",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional platform filter: 'reelshort', 'shortflix'",
+              "title": "Platform"
+            },
+            "description": "Optional platform filter: 'reelshort', 'shortflix'"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/movie/genres/{genre_slug}": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "Get movies by specific genre",
+        "description": "Convenient shortcut endpoint to retrieve all movies under a specific genre slug.\nExample slugs: `ceo`, `billionaire`, `werewolf`, `romance`, `mafia`, `revenge`, `hidden-identity`.",
+        "operationId": "get_movies_by_genre_api_movie_genres__genre_slug__get",
+        "parameters": [
+          {
+            "name": "genre_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Genre Slug"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Page number",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Items per page",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Items per page"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional platform filter",
+              "title": "Platform"
+            },
+            "description": "Optional platform filter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/movie/supported-platforms": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "List supported platforms",
+        "description": "List platforms supported by this API along with example URLs.",
+        "operationId": "get_supported_platforms_api_movie_supported_platforms_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformInfo"
+                  },
+                  "type": "array",
+                  "title": "Response Get Supported Platforms Api Movie Supported Platforms Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/movie/detect": {
+      "get": {
+        "tags": [
+          "Movie & Drama Content"
+        ],
+        "summary": "Detect platform from URL",
+        "description": "Test URL and return detected platform name.",
+        "operationId": "detect_platform_api_movie_detect_get",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Target URL",
+              "title": "Url"
+            },
+            "description": "Target URL"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectPlatformResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browse": {
+      "get": {
+        "tags": [
+          "Browse & Catalog"
+        ],
+        "summary": "Browse drama shelves and banners",
+        "description": "Browse catalog shelves, trending banners, and top short dramas.",
+        "operationId": "get_browse_list_api_browse_get",
+        "parameters": [
+          {
+            "name": "service",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Service name",
+              "default": "ReelShort",
+              "title": "Service"
+            },
+            "description": "Service name"
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Target language",
+              "default": "English",
+              "title": "Language"
+            },
+            "description": "Target language"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browse/services": {
+      "get": {
+        "tags": [
+          "Browse & Catalog"
+        ],
+        "summary": "List browse services",
+        "description": "List available catalog platforms.",
+        "operationId": "get_services_api_browse_services_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Get Services Api Browse Services Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browse/languages": {
+      "get": {
+        "tags": [
+          "Browse & Catalog"
+        ],
+        "summary": "List supported languages",
+        "description": "List available catalog languages.",
+        "operationId": "get_languages_api_browse_languages_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Get Languages Api Browse Languages Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browse/shelf": {
+      "get": {
+        "tags": [
+          "Browse & Catalog"
+        ],
+        "summary": "Get shelf category details",
+        "description": "Paginate through all drama movies in a specific shelf category.",
+        "operationId": "get_shelf_list_api_browse_shelf_get",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Shelf category page URL",
+              "title": "Url"
+            },
+            "description": "Shelf category page URL"
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Service name",
+              "default": "ReelShort",
+              "title": "Service"
+            },
+            "description": "Service name"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Page number",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelfDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Root",
+        "operationId": "root__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BannerItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "default": ""
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Likes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "image"
+        ],
+        "title": "BannerItem"
+      },
+      "BrowseItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Unique drama/book ID"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Drama title"
+          },
+          "thumbnail": {
+            "type": "string",
+            "title": "Thumbnail",
+            "description": "Poster image URL"
+          },
+          "episodes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episodes",
+            "description": "Number of episodes",
+            "default": 0
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Short synopsis",
+            "default": ""
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "Direct page URL"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views",
+            "description": "View count formatted"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Likes",
+            "description": "Like count formatted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "thumbnail"
+        ],
+        "title": "BrowseItem"
+      },
+      "BrowseResponse": {
+        "properties": {
+          "banners": {
+            "items": {
+              "$ref": "#/components/schemas/BannerItem"
+            },
+            "type": "array",
+            "title": "Banners"
+          },
+          "shelves": {
+            "items": {
+              "$ref": "#/components/schemas/ShelfItem"
+            },
+            "type": "array",
+            "title": "Shelves"
+          }
+        },
+        "type": "object",
+        "title": "BrowseResponse"
+      },
+      "DetectPlatformResponse": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "supported": {
+            "type": "boolean",
+            "title": "Supported"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "platform",
+          "supported"
+        ],
+        "title": "DetectPlatformResponse"
+      },
+      "EpisodeItem": {
+        "properties": {
+          "episode_number": {
+            "type": "integer",
+            "title": "Episode Number",
+            "description": "Episode serial/index number (1-based)"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Episode display title"
+          },
+          "stream_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stream Url",
+            "description": "Direct HLS (.m3u8) or MP4 streaming URL"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail",
+            "description": "Episode preview thumbnail image URL"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration",
+            "description": "Duration in seconds (if available)"
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality",
+            "description": "Stream quality resolution, e.g. 1080p, 720p"
+          }
+        },
+        "type": "object",
+        "required": [
+          "episode_number",
+          "title"
+        ],
+        "title": "EpisodeItem"
+      },
+      "GenreItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Display genre name (e.g. CEO, Werewolf, Romance)"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug",
+            "description": "URL-friendly slug (e.g. ceo, werewolf, romance)"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Number of dramas in this genre",
+            "default": 0
+          },
+          "platforms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Platforms",
+            "description": "Platforms having this genre"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "slug"
+        ],
+        "title": "GenreItem"
+      },
+      "GenreListResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "genres": {
+            "items": {
+              "$ref": "#/components/schemas/GenreItem"
+            },
+            "type": "array",
+            "title": "Genres"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "genres"
+        ],
+        "title": "GenreListResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MovieContentRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "Short drama or movie page URL to scrape"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "MovieContentRequest"
+      },
+      "MovieContentResponse": {
+        "properties": {
+          "platform": {
+            "type": "string",
+            "title": "Platform",
+            "description": "Source platform name ('shortflix' | 'reelshort')"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Drama / movie title"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug",
+            "description": "Drama URL slug identifier"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Synopsis or plot overview"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster",
+            "description": "Cover poster / banner image URL"
+          },
+          "total_episodes": {
+            "type": "integer",
+            "title": "Total Episodes",
+            "description": "Total number of episodes"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url",
+            "description": "Original requested URL"
+          },
+          "episodes": {
+            "items": {
+              "$ref": "#/components/schemas/EpisodeItem"
+            },
+            "type": "array",
+            "title": "Episodes",
+            "description": "List of episodes with streams"
+          }
+        },
+        "type": "object",
+        "required": [
+          "platform",
+          "title",
+          "total_episodes",
+          "source_url"
+        ],
+        "title": "MovieContentResponse"
+      },
+      "MovieListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Unique drama ID"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Drama title"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug",
+            "description": "Drama URL slug"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform",
+            "description": "Source platform name ('shortflix' | 'reelshort')"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail",
+            "description": "Poster / cover image URL"
+          },
+          "episodes_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episodes Count",
+            "description": "Total episode count",
+            "default": 0
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Short synopsis",
+            "default": ""
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres",
+            "description": "Genres/tags (e.g. CEO, Werewolf, Romance)"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "Full URL to the drama"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views",
+            "description": "Formatted view count"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Likes",
+            "description": "Formatted like count"
+          },
+          "is_trending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Trending",
+            "description": "Flag indicating trending status",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "platform",
+          "url"
+        ],
+        "title": "MovieListItem"
+      },
+      "MovieListResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Total items available matching filter"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "Current page number",
+            "default": 1
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "description": "Items per page",
+            "default": 20
+          },
+          "total_pages": {
+            "type": "integer",
+            "title": "Total Pages",
+            "description": "Total number of pages",
+            "default": 1
+          },
+          "genre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Genre",
+            "description": "Filter genre applied"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform",
+            "description": "Filter platform applied"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MovieListItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "List of movie items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "MovieListResponse"
+      },
+      "PlatformInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Unique platform identifier"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Human-readable platform name"
+          },
+          "example_url": {
+            "type": "string",
+            "title": "Example Url",
+            "description": "Example drama URL from this platform"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "example_url"
+        ],
+        "title": "PlatformInfo"
+      },
+      "ShelfDetailResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BrowseItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ShelfDetailResponse"
+      },
+      "ShelfItem": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BrowseItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "more_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "More Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ShelfItem"
+      },
+      "TrendingResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MovieListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "TrendingResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}
