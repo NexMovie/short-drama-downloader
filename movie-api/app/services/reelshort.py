@@ -247,7 +247,7 @@ class ReelShortService(BaseMovieService):
 
     async def get_catalog_movies(self, language: str = "English") -> List[MovieListItem]:
         """Extract all drama movie listings across shelves with their genres and stats."""
-        cache_key = f"catalog:reelshort:movies:{language.lower()}"
+        cache_key = f"catalog:reelshort:canonical-v2:movies:{language.lower()}"
         cached = cache.get(cache_key)
         if cached:
             return cached
@@ -342,7 +342,7 @@ class ReelShortService(BaseMovieService):
     # ==================== BROWSE SHELVES & BANNERS ====================
 
     async def get_browse_list(self, language: str = "English") -> BrowseResponse:
-        cache_key = f"browse:reelshort:{language.lower()}"
+        cache_key = f"browse:reelshort:canonical-v2:{language.lower()}"
         cached = cache.get(cache_key)
         if cached:
             return cached
@@ -414,7 +414,7 @@ class ReelShortService(BaseMovieService):
                             thumbnail=pic,
                             episodes=book.get("chapter_count", 0),
                             description=book.get("book_desc") or book.get("intro") or "",
-                            url=f"https://www.reelshort.com/en/full-episodes/{slug}-{book_id}"
+                            url=f"https://www.reelshort.com/en/full-episodes/{slug}-{book.get('book_id') or book_id}"
                         ))
 
                     if items:
@@ -437,7 +437,7 @@ class ReelShortService(BaseMovieService):
             return BrowseResponse(banners=[], shelves=[])
 
     async def get_shelf_list(self, url: str, page: int = 1) -> ShelfDetailResponse:
-        cache_key = f"shelf:reelshort:{url}:p{page}"
+        cache_key = f"shelf:reelshort:canonical-v2:{url}:p{page}"
         cached = cache.get(cache_key)
         if cached:
             return cached
@@ -479,7 +479,7 @@ class ReelShortService(BaseMovieService):
                         thumbnail=pic,
                         episodes=book.get("chapter_count", 0),
                         description=book.get("book_desc") or "",
-                        url=f"https://www.reelshort.com/en/full-episodes/{slug}-{book_id}"
+                        url=f"https://www.reelshort.com/en/full-episodes/{slug}-{book.get('book_id') or book_id}"
                     ))
 
                 page_size = 20

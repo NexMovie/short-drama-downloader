@@ -39,7 +39,7 @@ class BaseVideoService:
 
     async def get_browse_list_cached(self, language: str = "English") -> List[Dict[str, Any]]:
         """Generic method to fetch from cache or scrape if missing/expired"""
-        cache_key = f"video:browse:{self.service_name}:{language}".lower()
+        cache_key = f"video:browse:{self.service_name}:{language}:{getattr(self, 'cache_key_version', 'v1')}".lower()
         
         # 1. Try Cache
         if self.is_cache_enabled():
