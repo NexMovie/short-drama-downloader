@@ -14,7 +14,42 @@ class ReelShortMovieService:
             "Accept-Language": "en-US,en;q=0.9,id;q=0.8"
         }
 
-    async def get_movie_content(self, url: str) -> MovieContentResponse:
+    @staticmethod
+    def _page_streams(html: str) -> Dict[str, str]:
+        """Bind public video URLs to chapter IDs, never to their position on a page."""
+        streams = {}
+        def add(chapter_id, stream_url):
+            if chapter_id and isinstance(stream_url, str) and re.match(r"^https?://", stream_url):
+                streams[str(chapter_id)] = stream_url
+
+        next_data = re.search(r'<script[^>]+id=["\x27]__NEXT_DATA__["\x27][^>]*>(.*?)</script>', html, re.S)
+        if next_data:
+            try:
+                data = json.loads(next_data.group(1)).get("props", {}).get("pageProps", {}).get("data", {})
+                add(data.get("chapter_id"), data.get("video_url"))
+            except (ValueError, AttributeError):
+                pass
+
+        def visit(value):
+            if isinstance(value, dict):
+                if value.get("@type") == "VideoObject":
+                    match = re.search(r"/embed/[^/?]+-([A-Za-z0-9]+)(?:[/?]|$)", value.get("embedUrl", ""))
+                    if match:
+                        add(match.group(1), value.get("contentUrl"))
+                for child in value.values():
+                    visit(child)
+            elif isinstance(value, list):
+                for child in value:
+                    visit(child)
+
+        for script in re.finditer(r'<script[^>]+type=["\x27]application/ld\+json["\x27][^>]*>(.*?)</script>', html, re.S):
+            try:
+                visit(json.loads(script.group(1)))
+            except ValueError:
+                pass
+        return streams
+
+    async def get_movie_content(self, url: str, episode: Optional[int] = None) -> MovieContentResponse:
         clean_url = url.strip()
         logger.info(f"Scraping ReelShort movie from URL: {clean_url}")
 
@@ -24,7 +59,8 @@ class ReelShortMovieService:
 
         series_slug = None
         target_series_url = clean_url
-        initial_m3u8: Optional[str] = None
+        page_streams: Dict[str, str] = {}
+        selected_chapter = None
 
         async with httpx.AsyncClient(headers=self.headers, follow_redirects=True, timeout=30.0) as client:
             # Case 1: URL is an episode URL e.g. /episodes/episode-1-the-alpha-s-forbidden-bunny-6ab397e13282a14d03058cf7-vh535sk0vc
@@ -32,10 +68,7 @@ class ReelShortMovieService:
                 resp = await client.get(clean_url)
                 if resp.status_code == 200:
                     html = resp.text
-                    # Check for direct m3u8
-                    m3u8_match = re.search(r'(https?://[^\s"\'\\<>]+?\.m3u8[^\s"\'\\<>]*?)', html)
-                    if m3u8_match:
-                        initial_m3u8 = m3u8_match.group(1).replace(r"\/", "/")
+                    page_streams.update(self._page_streams(html))
 
                     # Try reading __NEXT_DATA__
                     m = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', html)
@@ -60,7 +93,11 @@ class ReelShortMovieService:
                 target_series_url = clean_url
 
             resp = await client.get(target_series_url)
+            resp.raise_for_status()
             html = resp.text
+            # Series pages expose the first stream in VideoObject metadata,
+            # while chapter_list contains play_info instead of video_url.
+            page_streams.update(self._page_streams(html))
 
             title = "Unknown ReelShort Drama"
             description = ""
@@ -87,6 +124,7 @@ class ReelShortMovieService:
                         series_slug = data_block.get("book_slug") or data_block.get("slug")
 
                     def add_chapters(ch_list):
+                        nonlocal selected_chapter
                         for ch in ch_list:
                             num = ch.get("serial_number")
                             if not num or num in added_nums:
@@ -95,9 +133,10 @@ class ReelShortMovieService:
                             ep_title = f"Episode {num}"
                             thumb = ch.get("video_pic") or poster
                             dur = ch.get("duration")
-                            stream_url = ch.get("video_url")
-                            if num == 1 and not stream_url and initial_m3u8:
-                                stream_url = initial_m3u8
+                            chapter_id = str(ch.get("chapter_id") or "")
+                            stream_url = ch.get("video_url") or page_streams.get(chapter_id)
+                            if num == episode and chapter_id:
+                                selected_chapter = chapter_id
 
                             episodes.append(EpisodeItem(
                                 episode_number=num,
@@ -128,6 +167,15 @@ class ReelShortMovieService:
                 except Exception as e:
                     logger.error(f"Error parsing ReelShort JSON data: {e}")
 
+            if episode is not None and selected_chapter and series_slug:
+                episode_url = f"https://www.reelshort.com/{prefix}/episodes/episode-{episode}-{series_slug}-{selected_chapter}"
+                episode_resp = await client.get(episode_url)
+                episode_resp.raise_for_status()
+                stream = self._page_streams(episode_resp.text).get(selected_chapter)
+                for item in episodes:
+                    if item.episode_number == episode:
+                        item.stream_url = stream
+
             # Meta tag fallback for title, poster, description
             if title == "Unknown ReelShort Drama":
                 t_match = re.search(r'<title>(.*?)</title>', html)
@@ -152,7 +200,7 @@ class ReelShortMovieService:
                 episodes.append(EpisodeItem(
                     episode_number=1,
                     title="Episode 1",
-                    stream_url=initial_m3u8,
+                    stream_url=None,
                     thumbnail=poster
                 ))
 

@@ -21,7 +21,7 @@ class MovieService:
             return "reelshort"
         return "unknown"
 
-    async def get_movie_content(self, url: str) -> MovieContentResponse:
+    async def get_movie_content(self, url: str, episode: Optional[int] = None) -> MovieContentResponse:
         """
         Unified method to fetch movie content and episode streaming links
         by automatically detecting the platform from the URL.
@@ -37,7 +37,7 @@ class MovieService:
         if platform == "shortflix":
             return await self.shortflix_service.get_movie_content(url)
         elif platform == "reelshort":
-            return await self.reelshort_service.get_movie_content(url)
+            return await self.reelshort_service.get_movie_content(url, episode=episode)
         else:
             raise ValueError(
                 f"Unsupported platform for URL '{url}'. Currently supported platforms: ShortFlix, ReelShort"

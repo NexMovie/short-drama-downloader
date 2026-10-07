@@ -65,6 +65,25 @@
               "title": "Url"
             },
             "description": "The drama or movie URL from ShortFlix or ReelShort"
+          },
+          {
+            "name": "episode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Resolve a fresh stream for this episode number",
+              "title": "Episode"
+            },
+            "description": "Resolve a fresh stream for this episode number"
           }
         ],
         "responses": {
