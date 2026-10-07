@@ -94,31 +94,26 @@ No database, Redis, or provider credentials are required by this service.
 
 ### Vercel CLI
 
-Run from this directory, using Vercel CLI 48.1.8 or later:
+Run from the repository root, using a Vercel CLI version that supports services:
 
 ```bash
-cd movie-api
-npx vercel
+npx vercel          # run from the repository root
 ```
 
-Set the environment variables in the Vercel dashboard, then deploy to production:
+This API is deployed as the `movie-api` service of the repository's multi-service
+Vercel project (see the root `vercel.json`). Public requests to `/api/v1/*` are
+routed here; everything else goes to the `backend` service. Set the environment
+variables in the Vercel dashboard, then deploy to production with `npx vercel --prod`.
+Use `npx vercel dev` from the repository root to run both services locally.
 
-```bash
-npx vercel --prod
-```
-
-Vercel discovers the exported FastAPI `app` in `app/main.py`. `.python-version`
-selects Python 3.12, and `vercel.json` allows requests to run for up to 60 seconds.
-Tests, local environment files, and virtual environments are excluded from the
-deployment. See the [Vercel FastAPI documentation](https://vercel.com/docs/frameworks/backend/fastapi).
-
-The in-memory cache is temporary and separate for each running function instance.
-Upstream providers can reject datacenter requests or return unavailable streams;
-check the Vercel function logs when an upstream request fails.
+`.python-version` selects Python 3.12. The in-memory cache is temporary and separate
+for each running function instance. Upstream providers can reject datacenter
+requests or return unavailable streams; check the Vercel function logs when an
+upstream request fails.
 
 To connect your frontend, set its `VITE_API_BASE_URL` to
 `https://your-project.vercel.app` (without `/api` or a trailing slash) and rebuild it.
-Both `/api/...` and `/api/v1/...` routes are available.
+On the shared domain only `/api/v1/...` reaches this service.
 
 ---
 

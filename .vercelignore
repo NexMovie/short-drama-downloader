@@ -1,0 +1,16 @@
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+*.log
+.Agent/
+research/
+src/
+**/tests/
+backend/test_movie_api.py
+backend/migrations/
+backend/docker-compose.yml

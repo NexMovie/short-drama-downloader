@@ -13,7 +13,8 @@ load_dotenv()
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 if not DATABASE_URL:
-    DATABASE_URL = "sqlite:///./mmo_tools.db"
+    # Vercel functions only have a writable /tmp (ephemeral, per instance)
+    DATABASE_URL = "sqlite:////tmp/mmo_tools.db" if os.getenv("VERCEL") else "sqlite:///./mmo_tools.db"
 
 if DATABASE_URL.startswith("sqlite"):
     engine = create_engine(
