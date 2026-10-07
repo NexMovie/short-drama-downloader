@@ -13,18 +13,18 @@ export interface BrowseItem {
 
 export class BrowseService {
   public static async getBrowseList(service: string = "ReelShort", language: string = "English"): Promise<any> {
-    return ApiClient.get(`/api/browse?service=${service}&language=${language}`);
+    return ApiClient.get(`/api/v1/browse?service=${service}&language=${language}`);
   }
 
   public static async getServices(): Promise<string[]> {
-    return ApiClient.get<string[]>("/api/browse/services");
+    return ApiClient.get<string[]>("/api/v1/browse/services");
   }
 
   public static async getLanguages(): Promise<string[]> {
-    return ApiClient.get<string[]>("/api/browse/languages");
+    return ApiClient.get<string[]>("/api/v1/browse/languages");
   }
 
   public static async getShelfList(url: string, service: string = "ReelShort", page: number = 1): Promise<any> {
-    return ApiClient.get(`/api/browse/shelf?url=${encodeURIComponent(url)}&service=${service}&page=${page}`);
+    return ApiClient.get(`/api/v1/browse/shelf?url=${encodeURIComponent(url)}&service=${service}&page=${page}`);
   }
 }

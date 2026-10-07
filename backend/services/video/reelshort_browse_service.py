@@ -7,6 +7,8 @@ from bs4 import BeautifulSoup
 from services.video.base_video_service import BaseVideoService
 
 class ReelShortBrowseService(BaseVideoService):
+    cache_key_version = "canonical-v2"
+
     def __init__(self):
         super().__init__(service_name="ReelShort")
         self.headers = {
@@ -140,8 +142,7 @@ class ReelShortBrowseService(BaseVideoService):
                         
                         slug = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')
                         
-                        # Handle overly long internal IDs (e.g. 202600000000003873 -> 3873)
-                        # ReelShort URL IDs are typically shorter integers.
+                        # Preserve the catalog ID, but use the provider book_id in detail URLs.
                         items.append({
                             "id": book_id,
                             "title": title,
@@ -150,7 +151,7 @@ class ReelShortBrowseService(BaseVideoService):
                             "description": book.get("book_desc") or book.get("intro") or book.get("description") or book.get("special_desc") or "",
                             "views": str(play_count),
                             "likes": str(favor_count),
-                            "url": f"https://www.reelshort.com/en/full-episodes/{slug}-{book_id}"
+                            "url": f"https://www.reelshort.com/en/full-episodes/{slug}-{book.get('book_id') or book_id}"
                         })
 
 
@@ -204,7 +205,7 @@ class ReelShortBrowseService(BaseVideoService):
         """Cache-aside pattern for shelf content"""
         # Create a unique cache key based on the shelf URL and page
         shelf_slug = url.split('/')[-1] if '/' in url else "default"
-        cache_key = f"video:shelf:reelshort:{shelf_slug}:p{page}"
+        cache_key = f"video:shelf:reelshort:canonical-v2:{shelf_slug}:p{page}"
         
         # Respect 'disable cache' setting
         if self.is_cache_enabled():
@@ -285,9 +286,9 @@ class ReelShortBrowseService(BaseVideoService):
                         "thumbnail": pic,
                         "episodes": book.get("chapter_count", book.get("chapters", 0)),
                         "description": book.get("book_desc") or book.get("intro") or book.get("description") or book.get("special_desc") or "",
-                        "views": str(play_count),
-                        "likes": str(favor_count),
-                        "url": f"https://www.reelshort.com/en/full-episodes/{slug}-{book_id}"
+                        "views": str(book.get("play_count") or 0),
+                        "likes": str(book.get("favor_count") or 0),
+                        "url": f"https://www.reelshort.com/en/full-episodes/{slug}-{book.get('book_id') or book_id}"
                     })
 
 

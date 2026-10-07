@@ -54,7 +54,7 @@ export class ShortService {
 
   static getVideoUrl(path: string): string {
     if (!path) return "";
-    const baseUrl = ApiClient.getBaseUrl() || "http://127.0.0.1:8000";
+    const baseUrl = ApiClient.getBaseUrl();
     return `${baseUrl}/api/download-video?path=${encodeURIComponent(path)}`;
   }
 }

@@ -384,6 +384,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from "vue";
 import { useRoute } from "vue-router";
+import { ApiClient } from "@/services/api/client";
 import { Film, Link, Search, Loader2, Settings } from "lucide-vue-next";
 
 const route = useRoute();
@@ -461,7 +462,7 @@ const scanSeries = async () => {
   selectedEpisode.value = null;
 
   try {
-    const response = await fetch("http://127.0.0.1:8000/api/reelshort/scan", {
+    const response = await fetch(`${ApiClient.getBaseUrl()}/api/reelshort/scan`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url: seriesUrl.value }),
@@ -494,7 +495,7 @@ const scanSeries = async () => {
 
 const fetchChannels = async () => {
   try {
-    const response = await fetch("http://127.0.0.1:8000/api/youtube/configs");
+    const response = await fetch(`${ApiClient.getBaseUrl()}/api/youtube/configs`);
     if (response.ok) {
       channels.value = await response.json();
     }
@@ -505,7 +506,7 @@ const fetchChannels = async () => {
 
 const fetchSettings = async () => {
   try {
-    const response = await fetch("http://127.0.0.1:8000/api/settings/");
+    const response = await fetch(`${ApiClient.getBaseUrl()}/api/settings/`);
     if (response.ok) {
       const data = await response.json();
       if (data.config) {
@@ -530,7 +531,7 @@ const fetchSettings = async () => {
 
 const saveSettings = async () => {
   try {
-    await fetch("http://127.0.0.1:8000/api/settings/", {
+    await fetch(`${ApiClient.getBaseUrl()}/api/settings/`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -613,7 +614,7 @@ const startBatchDownload = async () => {
 
   try {
     const response = await fetch(
-      "http://127.0.0.1:8000/api/reelshort/download",
+      `${ApiClient.getBaseUrl()}/api/reelshort/download`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
