@@ -2,7 +2,13 @@ from fastapi import APIRouter, HTTPException, Query
 from typing import List, Optional
 from loguru import logger
 
-from services.movie.movie_base import MovieContentResponse, MovieContentRequest, PlatformInfo
+from services.movie.movie_base import (
+    MovieContentResponse,
+    MovieContentRequest,
+    PlatformInfo,
+    MovieDownloadRequest,
+    MovieDownloadResponse
+)
 from services.movie.movie_service import MovieService
 
 router = APIRouter(prefix="/api/movie", tags=["Movie Content"])
@@ -57,3 +63,32 @@ async def detect_platform(url: str = Query(..., description="Movie URL to test")
         "platform": platform,
         "supported": platform != "unknown"
     }
+
+@router.post("/download", response_model=MovieDownloadResponse, summary="Download video from URL")
+async def download_movie_video(request: MovieDownloadRequest):
+    """
+    Download video or episode stream using yt-dlp/ffmpeg.
+    Supports proxy configuration for geo-restricted platforms like Tencent Video.
+    """
+    try:
+        res = await movie_service.download_video(
+            url=request.url,
+            output_dir=request.output_dir or "./downloads",
+            filename=request.filename,
+            proxy=request.proxy
+        )
+        return MovieDownloadResponse(
+            success=res.get("success", False),
+            message=res.get("message") or ("Download initiated/completed" if res.get("success") else "Download failed"),
+            output_path=res.get("output_dir"),
+            error=res.get("error"),
+            requires_proxy=res.get("requires_proxy", False)
+        )
+    except Exception as e:
+        logger.error(f"Error downloading video: {e}")
+        return MovieDownloadResponse(
+            success=False,
+            message="Internal error during download",
+            error=str(e),
+            requires_proxy=False
+        )

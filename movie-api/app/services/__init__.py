@@ -6,6 +6,7 @@ from app.services.netshort import NetShortService
 from app.services.shortmax import ShortMaxService
 from app.services.goodshort import GoodShortService
 from app.services.flextv import FlexTVService
+from app.services.tencent import TencentService
 from app.services.movie_manager import MovieManager, movie_manager
 
 __all__ = [
@@ -17,6 +18,7 @@ __all__ = [
     "ShortMaxService",
     "GoodShortService",
     "FlexTVService",
+    "TencentService",
     "MovieManager",
     "movie_manager"
 ]

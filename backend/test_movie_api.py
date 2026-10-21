@@ -73,6 +73,24 @@ def test_empty_url():
     response = client.post("/api/movie/content", json={"url": ""})
     assert response.status_code == 400
 
+def test_tencent_detect():
+    url = "https://v.qq.com/x/cover/mzc00200mtosufd/g4102i34lqo.html"
+    res = client.get(f"/api/movie/detect?url={url}")
+    assert res.status_code == 200
+    assert res.json()["platform"] == "tencent"
+    assert res.json()["supported"] is True
+
+def test_tencent_content():
+    url = "https://v.qq.com/x/cover/mzc00200mtosufd/g4102i34lqo.html"
+    res = client.post("/api/movie/content", json={"url": url})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["platform"] == "tencent"
+    assert "熊出没" in data["title"]
+    assert data["total_episodes"] > 0
+    assert len(data["episodes"]) > 0
+    assert data["episodes"][0]["episode_number"] == 1
+
 if __name__ == "__main__":
     test_supported_platforms()
     print("✓ test_supported_platforms passed")
@@ -84,6 +102,10 @@ if __name__ == "__main__":
     print("✓ test_shortflix_content_post passed")
     test_reelshort_content_post()
     print("✓ test_reelshort_content_post passed")
+    test_tencent_detect()
+    print("✓ test_tencent_detect passed")
+    test_tencent_content()
+    print("✓ test_tencent_content passed")
     test_invalid_platform_url()
     print("✓ test_invalid_platform_url passed")
     test_empty_url()

@@ -20,6 +20,7 @@ from app.services.netshort import NetShortService
 from app.services.shortmax import ShortMaxService
 from app.services.goodshort import GoodShortService
 from app.services.flextv import FlexTVService
+from app.services.tencent import TencentService
 from app.core.cache import cache
 
 class MovieManager:
@@ -33,6 +34,7 @@ class MovieManager:
         self.shortmax = ShortMaxService()
         self.goodshort = GoodShortService()
         self.flextv = FlexTVService()
+        self.tencent = TencentService()
 
     def detect_platform(self, url: str) -> str:
         """Detect platform identifier from URL."""
@@ -56,6 +58,8 @@ class MovieManager:
             return "goodshort"
         elif "flextv" in domain or "flextv" in full_url:
             return "flextv"
+        elif "v.qq.com" in domain or "qq.com" in domain or "wetv.vip" in domain:
+            return "tencent"
         return "unknown"
 
     async def get_movie_content(self, url: str, episode: Optional[int] = None) -> MovieContentResponse:
@@ -82,6 +86,8 @@ class MovieManager:
             return await self.goodshort.get_movie_content(url)
         elif platform == "flextv":
             return await self.flextv.get_movie_content(url)
+        elif platform == "tencent":
+            return await self.tencent.get_movie_content(url, episode=episode)
         else:
             supported = ", ".join([p.name for p in self.get_supported_platforms()])
             raise ValueError(
@@ -125,6 +131,11 @@ class MovieManager:
                 id="flextv",
                 name="FlexTV",
                 example_url="https://www.flextv.cc/episodes/episode-1-awakening-of-the-shadow-king-r0OBpkAnXA"
+            ),
+            PlatformInfo(
+                id="tencent",
+                name="Tencent Video",
+                example_url="https://v.qq.com/x/cover/mzc00200mtosufd/g4102i34lqo.html"
             )
         ]
 

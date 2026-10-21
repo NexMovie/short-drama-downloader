@@ -1011,10 +1011,12 @@ async def start_reelshort_download(request: ReelShortDownloadRequest, background
     return task
 
 if __name__ == "__main__":
+    port = int(os.getenv("PORT", os.getenv("API_PORT", 8002)))
+    host = os.getenv("HOST", os.getenv("API_HOST", "0.0.0.0"))
     uvicorn.run(
         "main:app",
-        host="0.0.0.0",
-        port=8000,
+        host=host,
+        port=port,
         reload=True,
         log_level="info"
     )

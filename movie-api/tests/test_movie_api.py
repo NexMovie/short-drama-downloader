@@ -23,7 +23,7 @@ def test_supported_platforms():
         r = client.get(f"{prefix}/movie/supported-platforms")
         assert r.status_code == 200
         platforms = [p["id"] for p in r.json()]
-        expected = ["reelshort", "shortflix", "dramabox", "netshort", "shortmax", "goodshort", "flextv"]
+        expected = ["reelshort", "shortflix", "dramabox", "netshort", "shortmax", "goodshort", "flextv", "tencent"]
         for exp in expected:
             assert exp in platforms, f"Expected {exp} in platforms, got {platforms}"
 
@@ -36,6 +36,7 @@ def test_detect_platform():
         ("https://www.shortmax.com/drama/the-muggle-kingpin-15738", "shortmax"),
         ("https://www.goodshort.com/drama/his-forgotten-wife-is-a-mafia-principessa-31001792583", "goodshort"),
         ("https://www.flextv.cc/episodes/episode-1-awakening-of-the-shadow-king-r0OBpkAnXA", "flextv"),
+        ("https://v.qq.com/x/cover/mzc00200mtosufd/g4102i34lqo.html", "tencent"),
     ]
     for url, exp_plat in cases:
         r = client.get(f"/api/movie/detect?url={url}")

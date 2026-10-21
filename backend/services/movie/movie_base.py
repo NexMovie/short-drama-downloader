@@ -26,3 +26,16 @@ class PlatformInfo(BaseModel):
     id: str
     name: str
     example_url: str
+
+class MovieDownloadRequest(BaseModel):
+    url: str
+    output_dir: Optional[str] = "./downloads"
+    proxy: Optional[str] = None
+    filename: Optional[str] = None
+
+class MovieDownloadResponse(BaseModel):
+    success: bool
+    message: str
+    output_path: Optional[str] = None
+    error: Optional[str] = None
+    requires_proxy: Optional[bool] = False
