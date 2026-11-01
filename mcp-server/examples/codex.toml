@@ -1,0 +1,8 @@
+[mcp_servers.short-drama-downloader]
+command = "/absolute/path/to/short-drama-downloader/mcp-server/.venv/bin/python"
+args = ["/absolute/path/to/short-drama-downloader/mcp-server/server.py"]
+tool_timeout_sec = 660
+
+[mcp_servers.short-drama-downloader.env]
+MOVIE_API_BASE_URL = "http://127.0.0.1:8000"
+BACKEND_API_BASE_URL = "http://127.0.0.1:8002"
