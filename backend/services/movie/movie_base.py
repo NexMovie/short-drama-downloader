@@ -8,6 +8,7 @@ class EpisodeItem(BaseModel):
     thumbnail: Optional[str] = None
     duration: Optional[int] = None
     quality: Optional[str] = None
+    page_url: Optional[str] = None
 
 class MovieContentResponse(BaseModel):
     platform: str
