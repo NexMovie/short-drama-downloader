@@ -24,6 +24,7 @@ from redis_config import get_redis, close_redis, RedisCache
 
 from services.movie.movie_controller import router as movie_router
 from services.video.browse_controller import router as browse_router
+from services.subtitle_controller import router as subtitle_router
 
 app = FastAPI(
     title="Short Drama & Movie API",
@@ -43,6 +44,7 @@ app.add_middleware(
 # Include Routers
 app.include_router(movie_router)
 app.include_router(browse_router)
+app.include_router(subtitle_router)
 
 
 # ==================== Models ====================
@@ -56,6 +58,7 @@ class TaskStatus(str, Enum):
 class TaskType(str, Enum):
     SORA_WATERMARK = "SoraWatermark"
     REELSHORT_DOWNLOAD = "ReelShortDownload"
+    SUBTITLE_CREATION = "SubtitleCreation"
     # Deprecated/Old types (Restored to prevent crashes)
     SORA_GENERATION = "SoraGeneration"
     VIDEO_MERGE = "VideoMerge"

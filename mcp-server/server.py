@@ -51,7 +51,9 @@ def create_server(api: DramaAPI | None = None) -> MCPServer:
             "Use list_platforms and list_browse_services to discover providers. "
             "Download paths refer to the backend machine. Streams can expire or be unavailable. "
             "For ReelShort batch downloads, scan_reelshort returns episodes for download_reelshort; "
-            "poll get_task using the returned task ID."
+            "poll get_task using the returned task ID. "
+            "create_srt checks original subtitles before Whisper and returns a task ID; "
+            "poll get_task for SRT paths, provenance, and uncertainty review results."
         ),
         lifespan=lifespan,
     )
@@ -137,6 +139,21 @@ def create_server(api: DramaAPI | None = None) -> MCPServer:
     async def scan_reelshort(url: WebURL) -> dict[str, Any]:
         """Scan a ReelShort series URL for title and episodes in the format required by download_reelshort."""
         return await api.request("backend", "/api/reelshort/scan", method="POST", body={"url": url})
+
+    @mcp.tool(annotations=WRITE)
+    async def create_srt(
+        url: WebURL,
+        output_dir: Annotated[str, Field(min_length=1, max_length=4096)] = "./downloads/subtitles",
+        language: Annotated[str, Field(pattern=r"^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]+)*$")] | None = None,
+        video_path: Annotated[str, Field(min_length=1, max_length=4096)] | None = None,
+        initial_prompt: Annotated[str, Field(max_length=2000)] | None = None,
+        original_only: bool = False,
+    ) -> dict[str, Any]:
+        """Create SRT: check original source/embedded subtitles first, then Whisper large-v3 only if none match. Source errors stop the job. Returns a task ID; poll get_task for config.result or config.error. Paths belong to the local backend. language is a code such as zh or en; omit for detection. initial_prompt supplies names/vocabulary, not instructions. Whisper reports uncertain lines for review and does not guarantee accuracy. original_only disables Whisper."""
+        body = {"url": url, "output_dir": output_dir, "language": language,
+                "video_path": video_path, "initial_prompt": initial_prompt, "original_only": original_only}
+        return await api.request("backend", "/api/subtitles", method="POST",
+                                 body={key: value for key, value in body.items() if value is not None})
 
     @mcp.tool(annotations=WRITE)
     async def download_reelshort(

@@ -1018,6 +1018,48 @@
           }
         }
       }
+    },
+    "/api/subtitles": {
+      "post": {
+        "tags": [
+          "Subtitles"
+        ],
+        "summary": "Create SRT using original subtitles before Whisper",
+        "description": "Start a local background job and poll GET /api/tasks/{id}.\n\nPrefer original source or embedded text subtitles for the requested language.\nWhisper large-v3 runs only after successful inspection finds none. Failures\nstop the job. config.result reports backend paths, provenance and review\ncounts; config.error describes failure. Requires a long-lived local backend.",
+        "operationId": "create_subtitles_api_subtitles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubtitleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtitleTask"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1523,6 +1565,7 @@
         "enum": [
           "SoraWatermark",
           "ReelShortDownload",
+          "SubtitleCreation",
           "SoraGeneration",
           "VideoMerge",
           "MoneyPrinter",
@@ -1755,6 +1798,132 @@
         },
         "type": "object",
         "title": "YouTubeShortUpdate"
+      },
+      "SubtitleRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "output_dir": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Output Dir",
+            "default": "./downloads/subtitles"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]+)*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "video_path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Path"
+          },
+          "initial_prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Prompt"
+          },
+          "original_only": {
+            "type": "boolean",
+            "title": "Original Only",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "SubtitleRequest"
+      },
+      "SubtitleTask": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "progress": {
+            "type": "integer",
+            "title": "Progress"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Config"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "type",
+          "status",
+          "progress",
+          "created_at",
+          "config"
+        ],
+        "title": "SubtitleTask"
       }
     }
   }

@@ -77,6 +77,27 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         await self.server.call_tool("get_task", {"task_id": 42})
         self.assertEqual(str(self.requests[-1].url), "https://backend.test/api/tasks/42")
 
+    async def test_create_srt_starts_source_first_background_task(self):
+        self.response = {"id": 12, "type": "SubtitleCreation", "status": "Pending"}
+        result = await self.server.call_tool("create_srt", {
+            "url": "https://v.qq.com/x/page/h33522xffjg.html", "language": "zh",
+            "video_path": "/tmp/video.mp4", "initial_prompt": "周建国", "original_only": True,
+        })
+        request = self.requests[-1]
+        self.assertEqual(str(request.url), "https://backend.test/api/subtitles")
+        self.assertEqual(request.method, "POST")
+        self.assertEqual(json.loads(request.content), {
+            "url": "https://v.qq.com/x/page/h33522xffjg.html", "language": "zh",
+            "video_path": "/tmp/video.mp4", "initial_prompt": "周建国", "original_only": True,
+            "output_dir": "./downloads/subtitles",
+        })
+        self.assertEqual(result.structured_content["id"], 12)
+        for arguments in ({"url": "file:///tmp/video.mp4"},
+                          {"url": "https://example.com", "language": "all,.*"},
+                          {"url": "https://example.com", "output_dir": ""}):
+            with self.assertRaises(ToolError):
+                await self.server.call_tool("create_srt", arguments)
+
     async def test_invalid_inputs_are_rejected_before_http(self):
         for tool, args in [
             ("list_movies", {"page": 0}),
@@ -93,10 +114,10 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_discovery_includes_descriptions_and_correct_write_annotations(self):
         tools = {tool.name: tool for tool in await self.server.list_tools()}
-        self.assertEqual(len(tools), 16)
+        self.assertEqual(len(tools), 17)
         for name, tool in tools.items():
             self.assertTrue(tool.description, name)
-            self.assertEqual(tool.annotations.read_only_hint, name not in {"download_video", "download_reelshort"})
+            self.assertEqual(tool.annotations.read_only_hint, name not in {"download_video", "download_reelshort", "create_srt"})
         self.assertFalse(tools["download_video"].annotations.idempotent_hint)
         self.assertEqual(tools["list_movies"].input_schema["properties"]["limit"]["maximum"], 100)
 
@@ -170,7 +191,7 @@ class StdioTest(unittest.IsolatedAsyncioTestCase):
                     result = await session.initialize()
                     self.assertEqual(result.server_info.name, "short-drama-downloader")
                     tools = await session.list_tools()
-                    self.assertEqual(len(tools.tools), 16)
+                    self.assertEqual(len(tools.tools), 17)
                     bad_input = await session.call_tool("list_movies", {"limit": 101})
                     self.assertTrue(bad_input.is_error)
                     unavailable = await session.call_tool("list_movies", {})

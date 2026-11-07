@@ -1,0 +1,7 @@
+# Optional local subtitle worker dependencies; install alongside requirements.txt.
+yt-dlp==2026.10.26
+faster-whisper==1.2.1
+# faster-whisper 1.2.1 uses av.open(metadata_errors=...), removed in newer PyAV.
+av==16.1.0
+srt==3.5.3
+pycountry==26.2.16

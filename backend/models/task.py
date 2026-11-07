@@ -17,6 +17,7 @@ class TaskStatus(str, Enum):
 class TaskType(str, Enum):
     SORA_WATERMARK = "SoraWatermark"
     REELSHORT_DOWNLOAD = "ReelShortDownload"
+    SUBTITLE_CREATION = "SubtitleCreation"
 
 class VideoType(str, Enum):
     SHORT = "short"
@@ -131,4 +132,3 @@ class DownloadVideo(Base):
             "metadata": self.metadata_info,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
-    

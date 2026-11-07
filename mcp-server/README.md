@@ -102,6 +102,7 @@ go to stderr.
 | `list_browse_services` | Provider names used for browsing |
 | `list_languages` | Available catalog language names |
 | `download_video` | Download a video/stream URL and wait for the backend result |
+| `create_srt` | Check original subtitles first; fall back to Whisper large-v3; return a task ID |
 | `scan_reelshort` | Get a series title and episodes for batch downloading |
 | `download_reelshort` | Submit selected scanned episodes as a background task |
 | `list_tasks` | Backend task statuses and progress |
@@ -110,7 +111,7 @@ go to stderr.
 
 Results are structured JSON objects. List responses use `platforms`, `services`,
 `languages`, or `tasks` keys; other responses retain the API's object shape.
-The two download tools are marked as writing tools. Other tools are read only.
+The two download tools and `create_srt` are marked as writing tools. Other tools are read only.
 
 Example requests to your AI client:
 
@@ -118,6 +119,7 @@ Example requests to your AI client:
 - “Get the episode streams for this drama URL; refresh episode 2.”
 - “Download this stream into `/Users/me/Movies/dramas` as `episode-02.mp4`.”
 - “Scan this ReelShort series, download episodes 1–3, and check the task status.”
+- “Create Chinese SRT for this URL, reusing the video I already downloaded, and show any uncertain lines.”
 
 `download_video` accepts `url`, `output_dir`, optional `filename`, and optional
 HTTP(S) `proxy`. Its result reports the backend output directory, not a local
@@ -133,8 +135,65 @@ backend behavior. The bridge does not bypass paid access or DRM.
 Connection failures, invalid inputs, API errors, and unsuccessful downloads are
 returned as MCP tool errors. Requests are not automatically retried. If a download
 times out or disconnects, it may still be running on the backend; check before
-submitting it again. Background task polling applies to `download_reelshort`;
+submitting it again. Background task polling applies to `download_reelshort` and `create_srt`;
 `download_video` uses the backend's synchronous endpoint and has no task ID.
+
+## Create SRT subtitles
+
+Install the optional dependencies in the **backend** environment and restart the
+backend. Reconnect the MCP server/client after updating to discover `create_srt`.
+
+```sh
+backend/.venv/bin/python -m pip install -r backend/requirements-subtitles.txt
+```
+
+FFmpeg and ffprobe must be on the backend's PATH. SRT jobs require a local,
+long-lived backend; they are disabled on Vercel. The MCP process itself does not
+need Whisper installed. First transcription may download large-v3 model weights,
+and CPU processing can take several minutes. Original-subtitle jobs never load
+the model. The dependency file pins PyAV to a version compatible with faster-whisper.
+
+`create_srt` accepts:
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `url` | Required | Original HTTP(S) video page/stream URL to inspect |
+| `output_dir` | `./downloads/subtitles` | Backend output folder; each job gets a unique subfolder |
+| `language` | Automatic | Language code, e.g. `zh` or `en`; preserves the spoken language |
+| `video_path` | Download if needed | Existing video on the backend machine; the URL is still checked first |
+| `initial_prompt` | None | Names/vocabulary to help Whisper, not translation instructions |
+| `original_only` | `false` | Fail when no original track matches, rather than transcribing |
+
+The order is: inspect the source with yt-dlp, download/convert a matching original
+track, check embedded text subtitles if needed, then use Whisper only when no
+matching original exists. Provider automatic captions are recorded separately
+and are never labeled original. A failed source check or original download stops
+the job. With multiple original languages and no clear source language, specify
+`language`. Source detection is limited to tracks the provider exposes to yt-dlp;
+burned-in captions are pixels and are not SRT files.
+ISO language aliases (such as `spa`/`es`) are matched. Live-chat metadata is not
+treated as subtitles. Full embedded tracks take priority over forced tracks;
+forced-only output is marked for review because it may omit dialogue. An
+unlabeled original track blocks fallback when its language cannot be verified.
+
+Poll `get_task` using the returned `id`. `status` is `Pending`, `Running`,
+`Completed`, or `Failed`. Read `config.stage` for the processing step.
+On completion, `config.result` contains `srt_path`, `review_path`, `origin`
+(`original`, `embedded`, or `whisper`), `language`, `cue_count`, `source_check`,
+`requires_review` and `review_count`. On failure, read `config.error`.
+Paths refer to the backend machine. No existing SRT is overwritten.
+Jobs run in process; a backend restart interrupts work and a stale task must be
+checked before resubmitting.
+
+Whisper uses multilingual large-v3, beam search, voice activity detection and word
+timestamps. The SRT preserves uncertain speech; the accompanying `review.json`
+flags low-confidence words/segments, possible repetition and long cues. All
+Whisper output has `requires_review: true`, including when no individual line is
+flagged. Scores are diagnostics, not measured accuracy percentages. Verify names,
+numbers and difficult dialogue against the audio before publishing. No tool can
+guarantee every word is correct. See the
+[faster-whisper documentation](https://github.com/SYSTRAN/faster-whisper) and
+[Whisper model limitations](https://huggingface.co/openai/whisper-large-v3).
 
 ## Verify
 

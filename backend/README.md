@@ -107,6 +107,47 @@ Once running, visit:
 - `DELETE /api/tasks/{task_id}` - Delete a task
 - `GET /api/stats` - Get task statistics
 
+### SRT subtitles (local backend)
+
+Install optional dependencies with `.venv/bin/python -m pip install -r requirements-subtitles.txt`.
+FFmpeg and ffprobe must be on PATH. Restart the backend after installation.
+
+`POST /api/subtitles` returns HTTP **202** and a `SubtitleCreation` task. Example:
+
+```json
+{
+  "url": "https://v.qq.com/x/cover/mzc0032w2r38e6n/h33522xffjg.html",
+  "language": "zh",
+  "video_path": "/absolute/path/to/downloads/tencent-h33522xffjg.mp4",
+  "output_dir": "./downloads/subtitles",
+  "original_only": false
+}
+```
+
+The source URL is checked even when `video_path` exists. Original subtitle tracks
+are downloaded or converted to SRT first, followed by embedded text tracks.
+Whisper large-v3 runs only if no original track matches. Source-check and original
+download errors fail the task. `original_only: true` disables Whisper. Optional
+`initial_prompt` provides vocabulary or names. Output remains in the spoken
+language; this endpoint does not translate.
+
+Poll `GET /api/tasks/{id}`. `config.stage` shows progress; `config.result` contains
+SRT/review paths, origin, language, cue count, source-check evidence and review
+count. Failure details appear in `config.error`. Each job writes a unique
+directory and preserves existing files. Uncertain Whisper lines are flagged in
+`review.json`; all transcription requires review and no accuracy percentage is
+claimed. Model weights may download on the first run. This requires a local
+long-lived process; Vercel returns 503. Backend restarts interrupt active work.
+
+Run the complete backend unit suite from this directory:
+
+```sh
+PYTHONPATH=../movie-api .venv/bin/python -m unittest discover -s tests -v
+```
+
+Subtitle integration tests use a local HTTP video/subtitle fixture and real
+yt-dlp/FFmpeg; they do not contact providers or download Whisper models.
+
 ### MergeVideo
 
 - `POST /api/merge-video` - Merge multiple videos
