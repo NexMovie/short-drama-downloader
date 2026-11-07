@@ -66,9 +66,10 @@ Once running, visit:
 ### 🎬 Movie & Drama Content
 
 - `POST /api/movie/content` - Extract full movie/drama details, synopsis, poster, and all episode streaming links.
-- `GET /api/movie/content?url=<drama_url>` - Same as POST via query string.
-- `GET /api/movie/supported-platforms` - List supported platforms (`ShortFlix`, `ReelShort`).
+- `GET /api/movie/content?url=<drama_url>` - Same as POST via query string. Optional query parameter `&episode=<number>` resolves a fresh stream for that specific episode number (supported on ReelShort and Tencent Video).
+- `GET /api/movie/supported-platforms` - List supported platforms (`ShortFlix`, `ReelShort`, `Tencent Video`).
 - `GET /api/movie/detect?url=<drama_url>` - Detect platform from URL.
+- `POST /api/movie/download` - Download single video or episode stream using yt-dlp/ffmpeg. Supports optional `proxy` for geo-restricted providers (e.g. Tencent Video mainland China proxy).
 
 **Request Body (`POST /api/movie/content`)**:
 ```json
@@ -94,10 +95,29 @@ Once running, visit:
       "stream_url": "https://cdn1.nsstorage.space/.../hls/...m3u8",
       "thumbnail": "https://cdn1.nsstorage.space/.../cover.webp",
       "duration": 75,
-      "quality": "1080p"
+      "quality": "1080p",
+      "page_url": "https://v.qq.com/x/cover/.../....html"
     }
   ]
 }
+```
+
+### 📥 Tencent Video CLI Downloader (`research/download_tencent.py`)
+
+A specialized CLI utility is available under `research/download_tencent.py` to download individual episodes or batch-download full Tencent Video series:
+
+```bash
+# Download a single episode
+python3 research/download_tencent.py "https://v.qq.com/x/cover/mzc003sgij7rb7b/k3323vscnc7.html"
+
+# Download ALL episodes of a series
+python3 research/download_tencent.py "https://v.qq.com/x/cover/mzc003sgij7rb7b.html" --all
+
+# Download a specific range of episodes (e.g. episodes 1 to 10)
+python3 research/download_tencent.py "https://v.qq.com/x/cover/mzc003sgij7rb7b.html" --range 1 10
+
+# Pass a proxy if outside mainland China
+python3 research/download_tencent.py "<url>" --all --proxy "http://user:pass@china_ip:port"
 ```
 
 ### Task Management

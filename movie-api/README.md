@@ -134,11 +134,13 @@ On the shared domain only `/api/v1/...` reaches this service.
 |---|---|---|
 | `POST` | `/api/v1/movie/content` | Extract full drama details & all episode `.m3u8` streams by JSON body `{"url": "..."}` |
 | `GET` | `/api/v1/movie/content?url=...` | Same as POST via query param |
-| `GET` | `/api/v1/movie/content?url=...&episode=2` | Resolve a fresh public stream for the selected ReelShort episode, bypassing cached content |
-| `GET` | `/api/v1/movie/supported-platforms` | List supported platforms and sample URLs |
+| `GET` | `/api/v1/movie/content?url=...&episode=2` | Resolve a fresh public stream for the selected episode, bypassing cached content |
+| `GET` | `/api/v1/movie/supported-platforms` | List supported platforms (`shortflix`, `reelshort`, `tencent`) and sample URLs |
 | `GET` | `/api/v1/movie/detect?url=...` | Detect platform from URL |
 
-ReelShort catalog pages may provide chapter metadata without direct stream URLs. The parser reads public `VideoObject` metadata for the first episode; pass `episode=N` to resolve another episode from its public episode page. Streams are bound to chapter IDs so an episode-page URL cannot assign its video to the wrong episode. A null URL means the provider has not supplied a public stream for that episode.
+**Platform notes:**
+- **ShortFlix & ReelShort**: Direct `.m3u8` streams are extracted where available. ReelShort catalog pages may provide chapter metadata without direct stream URLs; pass `episode=N` to resolve another episode from its public episode page.
+- **Tencent Video (`v.qq.com` / `wetv.vip`)**: Provides complete episode listings and metadata. On Vercel serverless (`movie-api`), `stream_url` is `null` because `yt-dlp` is not present; each episode exposes `page_url` (e.g. `https://v.qq.com/x/cover/<cid>/<vid>.html`). Pass this `page_url` to the local `backend` downloader (`POST /api/movie/download`) or `research/download_tencent.py` to download the video or resolve streams. On the local `backend`, `stream_url` is resolved directly via `yt-dlp`. A null URL means the provider has not supplied a public stream or requires local extraction.
 
 ### 3. Shelves & Catalog Browsing
 

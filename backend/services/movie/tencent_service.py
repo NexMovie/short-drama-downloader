@@ -73,7 +73,7 @@ class TencentVideoService:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE
             )
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=20.0)
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=45.0)
 
             if proc.returncode == 0 and stdout:
                 data = json.loads(stdout.decode("utf-8", errors="ignore"))
@@ -96,7 +96,7 @@ class TencentVideoService:
             logger.warning(f"Stream resolution error for {video_url}: {e}")
             return None
 
-    async def get_movie_content(self, url: str, proxy: Optional[str] = None) -> MovieContentResponse:
+    async def get_movie_content(self, url: str, episode: Optional[int] = None, proxy: Optional[str] = None) -> MovieContentResponse:
         """
         Extract full movie/drama metadata, episode list, and available streaming links.
         """
@@ -180,16 +180,23 @@ class TencentVideoService:
                 except Exception as e:
                     logger.error(f"Failed to query Tencent float_vinfo2 for vid {vid}: {e}")
 
-        # If a specific episode URL was requested, attempt to resolve its stream URL
+        # Determine which episode to resolve stream for:
+        # 1. Explicit episode index if provided
+        # 2. Or find episode whose page_url contains the requested vid
+        # 3. Otherwise default to the first episode
         target_ep_idx = 0
-        if vid and episodes:
+        if episode is not None and 1 <= episode <= len(episodes):
+            target_ep_idx = episode - 1
+        elif vid and episodes:
             for idx, ep in enumerate(episodes):
-                if cid and f"/{vid}." in url:
+                if ep.page_url and f"/{vid}." in ep.page_url:
                     target_ep_idx = idx
                     break
 
-            # Try resolving stream for the target episode
-            stream_info = await self.resolve_stream(url, proxy=proxy)
+        # Try resolving stream for the target episode
+        if episodes:
+            target_url = episodes[target_ep_idx].page_url or url
+            stream_info = await self.resolve_stream(target_url, proxy=proxy)
             if stream_info:
                 episodes[target_ep_idx].stream_url = stream_info.get("stream_url")
                 if stream_info.get("quality"):

@@ -121,7 +121,7 @@ Example requests to your AI client:
 - “Scan this ReelShort series, download episodes 1–3, and check the task status.”
 - “Create Chinese SRT for this URL, reusing the video I already downloaded, and show any uncertain lines.”
 
-`download_video` accepts `url`, `output_dir`, optional `filename`, and optional
+`download_video` accepts `url` (either a direct stream URL or an episode web `page_url` such as Tencent Video `https://v.qq.com/x/cover/.../....html`), `output_dir`, optional `filename`, and optional
 HTTP(S) `proxy`. Its result reports the backend output directory, not a local
 file transfer. `download_reelshort` accepts `series_title`, `episodes`, and
 `output_path`; each episode has `ep_num`, `title`, `url`, optional `m3u8`, and
@@ -129,8 +129,9 @@ optional `thumbnail`. Pass the selected episode objects returned by `scan_reelsh
 
 Relative output paths use the backend's working directory. Stream URLs may expire;
 resolve them again when necessary. A null stream URL means the provider has not
-supplied a public stream. Provider failures and task status reflect the existing
-backend behavior. The bridge does not bypass paid access or DRM.
+supplied a direct public stream or requires local backend extraction via yt-dlp using
+the episode's `page_url` (e.g. on Tencent Video). Provider failures and task status reflect
+the existing backend behavior. The bridge does not bypass paid access or DRM.
 
 Connection failures, invalid inputs, API errors, and unsuccessful downloads are
 returned as MCP tool errors. Requests are not automatically retried. If a download

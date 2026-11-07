@@ -43,7 +43,7 @@ class MovieService:
         elif platform == "reelshort":
             return await self.reelshort_service.get_movie_content(url, episode=episode)
         elif platform == "tencent":
-            return await self.tencent_service.get_movie_content(url)
+            return await self.tencent_service.get_movie_content(url, episode=episode)
         else:
             raise ValueError(
                 f"Unsupported platform for URL '{url}'. Currently supported platforms: ShortFlix, ReelShort, Tencent Video"
