@@ -8,6 +8,7 @@ class EpisodeItem(BaseModel):
     thumbnail: Optional[str] = Field(None, description="Episode preview thumbnail image URL")
     duration: Optional[int] = Field(None, description="Duration in seconds (if available)")
     quality: Optional[str] = Field(None, description="Stream quality resolution, e.g. 1080p, 720p")
+    page_url: Optional[str] = Field(None, description="Episode web page URL (usable by yt-dlp when stream_url is unavailable)")
 
 class MovieContentResponse(BaseModel):
     platform: str = Field(..., description="Source platform name ('shortflix' | 'reelshort')")

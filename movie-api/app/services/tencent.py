@@ -82,7 +82,8 @@ class TencentService(BaseMovieService):
                                 title=ep_title,
                                 thumbnail=ep_thumb,
                                 stream_url=None,
-                                quality="1080p"
+                                quality="1080p",
+                                page_url=f"https://v.qq.com/x/cover/{cid}/{ep_vid}.html"
                             )
 
                         ep_tasks = [fetch_ep(v_id, idx + 1) for idx, v_id in enumerate(video_ids)]
@@ -102,7 +103,8 @@ class TencentService(BaseMovieService):
                                 title=title,
                                 thumbnail=poster,
                                 stream_url=None,
-                                quality="1080p"
+                                quality="1080p",
+                                page_url=f"https://v.qq.com/x/page/{vid}.html"
                             )
                         ]
                 except Exception as e:
