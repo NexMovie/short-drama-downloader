@@ -37,7 +37,16 @@ def get_tencent_meta(cid=None, vid=None):
         print(f"[!] Error fetching metadata: {e}")
         return None
 
-def download_video(url, output_dir="./downloads", filename=None, proxy=None):
+def trigger_nordvpn(country="hk"):
+    """Trigger NordVPN macOS connection via deep link if NordVPN is installed on macOS."""
+    if sys.platform == "darwin" and os.path.exists("/Applications/NordVPN.app"):
+        print(f"[*] Connecting NordVPN to {country.upper()}...")
+        subprocess.run(["open", f"nordvpn://connect?country={country}"], check=False)
+        time.sleep(4)
+        return True
+    return False
+
+def download_video(url, output_dir="./downloads", filename=None, proxy=None, auto_vpn=True, vpn_country="hk"):
     os.makedirs(output_dir, exist_ok=True)
     
     # Try local venv yt-dlp first if available
@@ -63,15 +72,26 @@ def download_video(url, output_dir="./downloads", filename=None, proxy=None):
         cmd.extend(["--proxy", proxy])
     cmd.append(url)
     
-    res = subprocess.run(cmd)
+    res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode == 0:
+        if res.stdout:
+            print(res.stdout[-400:])
         print("[+] Download successful!")
         return True
     else:
+        err = res.stderr or ""
         print("\n[!] Download failed.")
+        # Auto-connect NordVPN if geo restriction is encountered
+        if "geo restriction" in err.lower() and auto_vpn and trigger_nordvpn(vpn_country):
+            print(f"[!] Geo-restriction detected. Triggered NordVPN {vpn_country.upper()}. Retrying download...")
+            retry_res = subprocess.run(cmd)
+            if retry_res.returncode == 0:
+                print("[+] Download successful after connecting to NordVPN!")
+                return True
+        
+        print(err[-500:] if err else "")
         print("[!] Note: Tencent Video enforces regional copyright protection (Mainland China only).")
-        print("[!] If you are outside China, please pass a Mainland China proxy using --proxy:")
-        print("    python download_tencent.py <url> --proxy http://<china_proxy_ip>:<port>")
+        print("[!] You can connect NordVPN to Hong Kong or pass a proxy with --proxy.")
         return False
 
 def main():
@@ -79,10 +99,16 @@ def main():
     parser.add_argument("url", help="Tencent video or cover URL")
     parser.add_argument("--all", action="store_true", help="Download ALL episodes in the series")
     parser.add_argument("--range", nargs=2, type=int, metavar=("START", "END"), help="Download a range of episodes (e.g. --range 1 10)")
+    parser.add_argument("--vpn", action="store_true", help="Connect NordVPN to Hong Kong before downloading")
+    parser.add_argument("--vpn-country", default="hk", help="Country code for NordVPN connection (default: hk)")
     parser.add_argument("--proxy", help="HTTP/SOCKS proxy for bypassing geo-restrictions", default=None)
     parser.add_argument("--output", help="Output directory", default="./downloads")
     
     args = parser.parse_args()
+    
+    # If user explicitly requested --vpn, connect first
+    if args.vpn:
+        trigger_nordvpn(args.vpn_country)
     
     # Extract CID and VID
     cid_match = re.search(r'/x/cover/([a-zA-Z0-9]+)(?:/([a-zA-Z0-9]+))?', args.url)

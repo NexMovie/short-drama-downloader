@@ -54,6 +54,16 @@ class TencentVideoService:
 
         return cid, vid
 
+    @staticmethod
+    def trigger_nordvpn(country: str = "hk") -> bool:
+        """Trigger NordVPN macOS connection via deep link if NordVPN is installed."""
+        import sys, subprocess
+        if sys.platform == "darwin" and os.path.exists("/Applications/NordVPN.app"):
+            logger.info(f"Triggering NordVPN connection to {country.upper()}...")
+            subprocess.run(["open", f"nordvpn://connect?country={country}"], check=False)
+            return True
+        return False
+
     async def resolve_stream(self, video_url: str, proxy: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
         Attempt to resolve stream URL and formats using yt-dlp.
@@ -88,7 +98,14 @@ class TencentVideoService:
             else:
                 err_text = stderr.decode("utf-8", errors="ignore")
                 if "geo restriction" in err_text.lower():
-                    logger.warning(f"Tencent Video geo-restriction detected for {video_url}. Mainland China proxy/VPN required.")
+                    logger.warning(f"Tencent Video geo-restriction detected for {video_url}.")
+                    # Auto-connect NordVPN to Hong Kong if available and retry once
+                    if not getattr(self, "_vpn_retried", False) and self.trigger_nordvpn("hk"):
+                        self._vpn_retried = True
+                        await asyncio.sleep(4)
+                        res = await self.resolve_stream(video_url, proxy=proxy)
+                        self._vpn_retried = False
+                        return res
                 else:
                     logger.warning(f"yt-dlp resolution failed: {err_text.strip()[:200]}")
                 return None
@@ -257,6 +274,25 @@ class TencentVideoService:
             }
         else:
             err = stderr.decode("utf-8", errors="ignore")
+            # Auto-connect NordVPN if geo-restriction is detected
+            if "geo restriction" in err.lower() and self.trigger_nordvpn("hk"):
+                logger.info("Geo-restriction detected. Triggered NordVPN Hong Kong. Retrying download...")
+                await asyncio.sleep(4)
+                retry_proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE
+                )
+                r_stdout, r_stderr = await retry_proc.communicate()
+                if retry_proc.returncode == 0:
+                    return {
+                        "success": True,
+                        "message": "Download completed successfully after connecting NordVPN to Hong Kong",
+                        "output_dir": output_dir,
+                        "log": r_stdout.decode("utf-8", errors="ignore")[-500:]
+                    }
+                err = r_stderr.decode("utf-8", errors="ignore")
+
             return {
                 "success": False,
                 "error": err,
