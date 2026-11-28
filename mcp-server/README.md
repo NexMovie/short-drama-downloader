@@ -97,6 +97,7 @@ go to stderr.
 | `get_trending` | Popular dramas, optionally by platform |
 | `list_genres` | Genre names and counts |
 | `get_movie_content` | Metadata, episodes, stream URLs; optional fresh `episode` |
+| `resolve_framextv_m3u8` | Get a verified HLS playlist URL for a FrameXTV movie |
 | `browse_catalog` | Provider banners and shelves by language |
 | `browse_shelf` | Paginate a shelf; currently supported for ReelShort |
 | `list_browse_services` | Provider names used for browsing |
@@ -112,6 +113,28 @@ go to stderr.
 Results are structured JSON objects. List responses use `platforms`, `services`,
 `languages`, or `tasks` keys; other responses retain the API's object shape.
 The two download tools and `create_srt` are marked as writing tools. Other tools are read only.
+
+### Play a FrameXTV movie
+
+Call `resolve_framextv_m3u8` with a movie watch link or its embed link.
+
+```json
+{"url": "https://framextv.cc/watch/1595124"}
+```
+
+Open the returned `m3u8_url` in VLC using **File → Open Network**. Keep the entire
+URL, including its query string. If it expires, call the tool again. The tool
+runs in the MCP process and contacts the player's Giant and Royal Champion
+sources directly. It reads the playlist and checks that the first media segment
+is reachable before returning a URL. For a master playlist it checks the first variant.
+
+Some Giant streams use `.jpg` filenames for MPEG-TS video segments. If FFplay
+reports an extension mismatch on one of these streams, use the returned URL in
+this command:
+
+```sh
+ffplay -protocol_whitelist https,tls,tcp,crypto -allowed_segment_extensions jpg,ts -extension_picky 0 'M3U8_URL'
+```
 
 Example requests to your AI client:
 

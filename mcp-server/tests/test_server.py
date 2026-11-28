@@ -114,7 +114,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_discovery_includes_descriptions_and_correct_write_annotations(self):
         tools = {tool.name: tool for tool in await self.server.list_tools()}
-        self.assertEqual(len(tools), 17)
+        self.assertEqual(len(tools), 18)
         for name, tool in tools.items():
             self.assertTrue(tool.description, name)
             self.assertEqual(tool.annotations.read_only_hint, name not in {"download_video", "download_reelshort", "create_srt"})
@@ -191,7 +191,8 @@ class StdioTest(unittest.IsolatedAsyncioTestCase):
                     result = await session.initialize()
                     self.assertEqual(result.server_info.name, "short-drama-downloader")
                     tools = await session.list_tools()
-                    self.assertEqual(len(tools.tools), 17)
+                    self.assertEqual(len(tools.tools), 18)
+                    self.assertIn("resolve_framextv_m3u8", {t.name for t in tools.tools})
                     bad_input = await session.call_tool("list_movies", {"limit": 101})
                     self.assertTrue(bad_input.is_error)
                     unavailable = await session.call_tool("list_movies", {})

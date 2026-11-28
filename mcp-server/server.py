@@ -9,6 +9,7 @@ from mcp.types import ToolAnnotations
 from pydantic import AfterValidator, BaseModel, Field, HttpUrl
 
 from api_client import DramaAPI, Settings
+from framextv import resolve_movie_playlist
 
 
 def validate_url(value: str) -> str:
@@ -97,6 +98,11 @@ def create_server(api: DramaAPI | None = None) -> MCPServer:
     async def get_movie_content(url: WebURL, episode: PositiveID | None = None) -> dict[str, Any]:
         """Get drama metadata and episode stream URLs. Set episode to resolve a fresh selected stream; null streams are unavailable."""
         return await api.request("movie", "/api/v1/movie/content", params={"url": url, "episode": episode})
+
+    @mcp.tool(annotations=READ)
+    async def resolve_framextv_m3u8(url: WebURL) -> dict[str, str]:
+        """Get a fresh HLS playlist for a FrameXTV movie watch or embed URL. Open m3u8_url in an HLS player."""
+        return await resolve_movie_playlist(api.client, url)
 
     @mcp.tool(annotations=READ)
     async def browse_catalog(service: str = "ReelShort", language: str = "English") -> dict[str, Any]:
