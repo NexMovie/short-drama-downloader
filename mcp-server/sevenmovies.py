@@ -12,6 +12,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 SCRIPT = Path(__file__).resolve().parents[1] / "research" / "7movies" / "download.mjs"
 
 
+def _watch_url(url: str) -> str:
+    return url.rstrip("/").removesuffix("/watch") + "/watch"
+
+
 def _status(url: str) -> dict:
     try:
         result = subprocess.run(
@@ -39,7 +43,7 @@ class SevenMovies:
 
     async def status(self, url: str) -> dict:
         result = await asyncio.to_thread(_status, url)
-        key = url.rstrip("/")
+        key = _watch_url(url)
         async with self.lock:
             process = self.jobs.get(key)
             if process is not None and process.returncode is not None:
@@ -53,15 +57,15 @@ class SevenMovies:
                 result.update(state="failed", error=self.errors[key])
         return result
 
-    async def download(self, url: str, *, confirm_download: bool, refresh: bool) -> dict:
+    async def download(self, url: str, *, confirm_download: bool, refresh: bool, preview: bool = False) -> dict:
         result = await self.status(url)
-        if not confirm_download or result["state"] in {"running", "complete"}:
+        if not confirm_download or result["state"] in {"running", "complete"} or (preview and result.get("preview_path")):
             return {**result, "started": False}
-        key = url.rstrip("/")
+        key = _watch_url(url)
         async with self.lock:
             if key in self.jobs:
                 return {**result, "state": "running", "started": False}
-            args = ["node", str(SCRIPT), key, "--download"]
+            args = ["node", str(SCRIPT), key, "--preview" if preview else "--download"]
             if refresh:
                 args.append("--refresh")
             try:
@@ -75,7 +79,7 @@ class SevenMovies:
         return {**result, "state": "running", "started": True}
 
     async def stop(self, url: str) -> dict:
-        key = url.rstrip("/")
+        key = _watch_url(url)
         async with self.lock:
             process = self.jobs.get(key)
             if not process or process.returncode is not None:

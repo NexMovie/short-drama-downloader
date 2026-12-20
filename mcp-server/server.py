@@ -21,7 +21,7 @@ def validate_url(value: str) -> str:
 
 
 WebURL = Annotated[str, AfterValidator(validate_url), Field(description="Absolute HTTP or HTTPS URL")]
-SevenMoviesURL = Annotated[str, Field(pattern=r"^https://7movies\.la/movie/[0-9]{1,18}/watch/?$")]
+SevenMoviesURL = Annotated[str, Field(pattern=r"^https://7movies\.la/movie/[0-9]{1,18}(/watch)?/?$")]
 Page = Annotated[int, Field(ge=1)]
 Limit = Annotated[int, Field(ge=1, le=100)]
 PositiveID = Annotated[int, Field(ge=1)]
@@ -71,7 +71,7 @@ def create_server(api: DramaAPI | None = None) -> MCPServer:
         instructions=(
             "Browse short dramas, resolve public episode streams, and download using the existing APIs. "
             "Use list_platforms and list_browse_services to discover providers. "
-            "For 7movies.la watch URLs use get_7movies_status offline. Only call download_7movies "
+            "For 7movies.la URLs use get_7movies_status offline and preview_7movies for a requested one-minute sample. Only call download_7movies "
             "with confirm_download=true when the user explicitly asks to transfer the movie now. "
             "Use stop_7movies to pause it. These tools run locally in this MCP session. "
             "For several known video/page URLs, use download_videos for bounded parallel downloads "
@@ -138,10 +138,17 @@ def create_server(api: DramaAPI | None = None) -> MCPServer:
         return await seven.status(url)
 
     @mcp.tool(annotations=WRITE)
+    async def preview_7movies(
+        url: SevenMoviesURL, confirm_download: StrictBool = False,
+    ) -> dict[str, Any]:
+        """Save only the first minute on explicit request with confirm_download=true. Limits new media to 24 MB per call, plus page traffic. Poll get_7movies_status for preview_path. Defaults to offline status."""
+        return await seven.download(url, confirm_download=confirm_download, refresh=False, preview=True)
+
+    @mcp.tool(annotations=WRITE)
     async def download_7movies(
         url: SevenMoviesURL, confirm_download: StrictBool = False, refresh: StrictBool = False,
     ) -> dict[str, Any]:
-        """Default is offline status only. Set confirm_download=true only for an explicit request to start or resume a full 720p movie now, potentially several GB. Set refresh=true to replace expired playlist links. Keep this MCP session open and poll get_7movies_status."""
+        """Default is offline status only. Set confirm_download=true only for an explicit request to start or resume a full movie now, potentially several GB. For a sample use preview_7movies. Set refresh=true to replace expired playlist links. Keep this MCP session open and poll get_7movies_status."""
         return await seven.download(url, confirm_download=confirm_download, refresh=refresh)
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False,

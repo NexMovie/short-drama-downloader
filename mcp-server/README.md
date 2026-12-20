@@ -109,7 +109,8 @@ go to stderr.
 | `get_movie_content` | Metadata, episodes, stream URLs; optional fresh `episode` |
 | `resolve_framextv_m3u8` | Get a verified HLS playlist URL for a FrameXTV movie |
 | `get_7movies_status` | Check local progress and estimated remaining bytes offline |
-| `download_7movies` | Preview offline by default, or explicitly start or resume a 720p MP4 |
+| `preview_7movies` | Save the first minute only with explicit confirmation |
+| `download_7movies` | Check status offline by default, or explicitly start or resume a full MP4 |
 | `stop_7movies` | Stop this session's transfer and keep saved segments |
 | `browse_catalog` | Provider banners and shelves by language |
 | `browse_shelf` | Paginate a shelf; currently supported for ReelShort |
@@ -132,23 +133,34 @@ The download tools, `stop_7movies` and `create_srt` are marked as writing tools.
 ### 7Movies
 
 These tools run on the MCP host without either API. Use Node.js 20+ and FFmpeg on
-the server's PATH. For a fresh installation, install Chrome and run
-`npm ci --prefix research/7movies` from the repository root. Chrome and Playwright
-are used for playlist discovery. The downloader supports the player's unencrypted
-720p HLS streams with a single fMP4 initialization file and combined audio and video.
+the server's PATH. For a fresh installation, install Chrome or Linux Chromium
+and run `npm ci --prefix research/7movies` from the repository root. Linux
+automatically checks for Chrome and then Chromium, including `/usr/bin/chromium`.
+Set `SEVENMOVIES_BROWSER_PATH` in the MCP environment to select a different browser
+binary. Reconnect the stdio client after updates. Restarting the movie API or
+downloader service does not reload MCP. A browser crash or a blocked player
+can still prevent discovery. No automatic fallback to another host occurs.
+
+Supported unencrypted HLS formats include direct MPEG-TS playlists and 720p
+fMP4 variants with one initialization file. Actual resolution depends on the
+source. Use either a movie page URL or its `/watch` URL.
 
 Call `get_7movies_status` with the watch URL. The same input to `download_7movies`
 also checks the local cache without contacting the site.
 
 ```json
-{"url": "https://7movies.la/movie/1170608/watch"}
+{"url": "https://7movies.la/movie/335797"}
 ```
 
-To transfer the movie now, call `download_7movies` with explicit confirmation.
-This can use several GB. The tool does not check the device's network type.
+For **one minute only**, call `preview_7movies` with the arguments below.
+The downloader fetches whole segments through the 60-second mark and trims the
+MP4 locally. The media budget is 24 MB per call, plus page and protocol traffic.
+Check `preview_path` in `get_7movies_status` for the finished sample. The full
+movie stays paused. For the **full movie**, call `download_7movies` with the
+same arguments. This can use several GB. Neither tool checks the network type.
 
 ```json
-{"url": "https://7movies.la/movie/1170608/watch", "confirm_download": true}
+{"url": "https://7movies.la/movie/335797", "confirm_download": true}
 ```
 
 Keep the MCP session open. Poll `get_7movies_status` for progress, completion or
@@ -157,7 +169,8 @@ stops its worker. Only run one session for a given movie at a time. The next
 confirmed call reuses saved segments in `research/downloads/7movies/<id>/`.
 If the playlist expires, include `"refresh": true` in a confirmed call. A changed
 segment layout stops the transfer to avoid mixing versions. The final file goes
-to `~/Downloads/7movies-<id>-720p.mp4`.
+to `~/Downloads/7movies-<id>.mp4`. Existing files with the old `-720p.mp4`
+suffix are recognized. Preview files use `-preview.mp4`.
 
 Run `node --test research/7movies/download.test.mjs` from the repository root
 to test resume and MP4 assembly with locally generated audio and video.

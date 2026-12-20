@@ -40,7 +40,7 @@ class SevenMoviesTest(unittest.IsolatedAsyncioTestCase):
         (folder / "parts/0000.mp4").write_bytes(b"init")
         (folder / "parts/0002.m4s").write_bytes(b"chunk")
         with patch("sevenmovies.asyncio.create_subprocess_exec") as start:
-            for name, args in [("get_7movies_status", {}), ("download_7movies", {}),
+            for name, args in [("get_7movies_status", {}), ("download_7movies", {}), ("preview_7movies", {}),
                                ("download_7movies", {"refresh": True, "confirm_download": False})]:
                 result = await self.server.call_tool(name, {"url": URL, **args})
                 status = result.structured_content
@@ -63,7 +63,7 @@ class SevenMoviesTest(unittest.IsolatedAsyncioTestCase):
           else if (process.argv.includes('--download')) setTimeout(() => {}, 15000);
           else process.exit(2);
         """)
-        args = {"url": URL, "confirm_download": True}
+        args = {"url": URL.removesuffix("/watch"), "confirm_download": True}
         try:
             first = await self.server.call_tool("download_7movies", args)
             self.assertTrue(first.structured_content["started"])
@@ -76,6 +76,15 @@ class SevenMoviesTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(stopped.structured_content["stopped"])
         again = await self.server.call_tool("stop_7movies", {"url": URL})
         self.assertFalse(again.structured_content["stopped"])
+
+    async def test_preview_uses_only_bounded_command(self):
+        with patch("sevenmovies._status", return_value={"state": "not_started"}), \
+                patch("sevenmovies.asyncio.create_subprocess_exec") as start:
+            result = await self.server.call_tool("preview_7movies", {
+                "url": "https://7movies.la/movie/335797", "confirm_download": True,
+            })
+            self.assertTrue(result.structured_content["started"])
+            self.assertEqual(start.await_args.args[2:], ("https://7movies.la/movie/335797/watch", "--preview"))
 
     async def test_failure_and_shutdown(self):
         self.script.write_text("""
