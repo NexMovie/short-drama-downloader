@@ -1,0 +1,7 @@
+{
+  "name": "seven-movies-downloader",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "dependencies": { "playwright-core": "1.66.1" }
+}

@@ -1,15 +1,18 @@
 """Local stdio MCP server for Short Drama Downloader."""
 
 from contextlib import asynccontextmanager
+import asyncio
 from typing import Annotated, Any
+from uuid import uuid4
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import AfterValidator, BaseModel, Field, HttpUrl
+from pydantic import AfterValidator, BaseModel, Field, HttpUrl, StrictBool, ValidationError
 
 from api_client import DramaAPI, Settings
 from framextv import resolve_movie_playlist
+from sevenmovies import SevenMovies
 
 
 def validate_url(value: str) -> str:
@@ -18,6 +21,7 @@ def validate_url(value: str) -> str:
 
 
 WebURL = Annotated[str, AfterValidator(validate_url), Field(description="Absolute HTTP or HTTPS URL")]
+SevenMoviesURL = Annotated[str, Field(pattern=r"^https://7movies\.la/movie/[0-9]{1,18}/watch/?$")]
 Page = Annotated[int, Field(ge=1)]
 Limit = Annotated[int, Field(ge=1, le=100)]
 PositiveID = Annotated[int, Field(ge=1)]
@@ -31,6 +35,19 @@ class ReelShortEpisode(BaseModel):
     thumbnail: WebURL | None = None
 
 
+class VideoDownload(BaseModel):
+    url: WebURL
+    filename: Annotated[str, Field(
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,179}$",
+        description="Plain filename, starting with a letter or number; no directories or yt-dlp templates",
+    )] | None = None
+
+
+class ReelShortScan(BaseModel):
+    seriesTitle: Annotated[str, Field(min_length=1)]
+    episodes: Annotated[list[ReelShortEpisode], Field(min_length=1)]
+
+
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 WRITE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True,
@@ -39,18 +56,29 @@ WRITE = ToolAnnotations(
 
 def create_server(api: DramaAPI | None = None) -> MCPServer:
     api = api if api is not None else DramaAPI(Settings.from_env())
+    seven = SevenMovies()
 
     @asynccontextmanager
     async def lifespan(server):
         async with api:
-            yield
+            try:
+                yield
+            finally:
+                await seven.close()
 
     mcp = MCPServer(
         "short-drama-downloader",
         instructions=(
             "Browse short dramas, resolve public episode streams, and download using the existing APIs. "
             "Use list_platforms and list_browse_services to discover providers. "
+            "For 7movies.la watch URLs use get_7movies_status offline. Only call download_7movies "
+            "with confirm_download=true when the user explicitly asks to transfer the movie now. "
+            "Use stop_7movies to pause it. These tools run locally in this MCP session. "
+            "For several known video/page URLs, use download_videos for bounded parallel downloads "
+            "in one call; inspect each result and never blindly resubmit successful or timed-out items. "
             "Download paths refer to the backend machine. Streams can expire or be unavailable. "
+            "To start a ReelShort series from a URL, prefer download_reelshort_url with explicit "
+            "episode_numbers when only selected episodes are wanted; it scans and submits in one call. "
             "For ReelShort batch downloads, scan_reelshort returns episodes for download_reelshort; "
             "poll get_task using the returned task ID. "
             "create_srt checks original subtitles before Whisper and returns a task ID; "
@@ -104,6 +132,24 @@ def create_server(api: DramaAPI | None = None) -> MCPServer:
         """Get a fresh HLS playlist for a FrameXTV movie watch or embed URL. Open m3u8_url in an HLS player."""
         return await resolve_movie_playlist(api.client, url)
 
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+    async def get_7movies_status(url: SevenMoviesURL) -> dict[str, Any]:
+        """Check local 7Movies progress, estimated remaining bytes and MP4 path offline. No network requests."""
+        return await seven.status(url)
+
+    @mcp.tool(annotations=WRITE)
+    async def download_7movies(
+        url: SevenMoviesURL, confirm_download: StrictBool = False, refresh: StrictBool = False,
+    ) -> dict[str, Any]:
+        """Default is offline status only. Set confirm_download=true only for an explicit request to start or resume a full 720p movie now, potentially several GB. Set refresh=true to replace expired playlist links. Keep this MCP session open and poll get_7movies_status."""
+        return await seven.download(url, confirm_download=confirm_download, refresh=refresh)
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False,
+                                          idempotent_hint=True, open_world_hint=False))
+    async def stop_7movies(url: SevenMoviesURL) -> dict[str, Any]:
+        """Stop this MCP session's 7Movies transfer for the watch URL. Keep saved parts for later resume."""
+        return await seven.stop(url)
+
     @mcp.tool(annotations=READ)
     async def browse_catalog(service: str = "ReelShort", language: str = "English") -> dict[str, Any]:
         """Browse a provider's banners and category shelves. Discover values with list_browse_services and list_languages."""
@@ -141,6 +187,38 @@ def create_server(api: DramaAPI | None = None) -> MCPServer:
             raise ToolError(str(result.get("error") or result.get("message") or "Download failed"))
         return result
 
+    @mcp.tool(annotations=WRITE)
+    async def download_videos(
+        videos: Annotated[list[VideoDownload], Field(min_length=1, max_length=20)],
+        output_dir: Annotated[str, Field(min_length=1)] = "./downloads",
+        concurrency: Annotated[int, Field(ge=1, le=4)] = 3,
+        proxy: WebURL | None = None,
+    ) -> dict[str, Any]:
+        """Download 1–20 known video/stream/page URLs in one call, with 1–4 parallel requests (default 3). Waits for all results; allow a long client timeout. Returns ordered results, succeeded/failed counts, and success=false if any fail. Each item accepts url and optional unique plain filename; omitted filenames get unique batch names. Files belong to the backend. Timed-out downloads may still run; do not blindly retry. Concurrency is per call, not a global backend limit."""
+        batch_id = uuid4().hex
+        filenames = [video.filename or f"batch-{batch_id}-{index:03d}.mp4"
+                     for index, video in enumerate(videos, 1)]
+        if len({name.casefold() for name in filenames}) != len(filenames):
+            raise ToolError("Batch filenames must be unique (case-insensitive); no downloads started.")
+        semaphore = asyncio.Semaphore(concurrency)
+
+        async def download_one(index: int, video: VideoDownload, filename: str) -> dict[str, Any]:
+            async with semaphore:
+                item = {"index": index, "url": video.url, "filename": filename}
+                try:
+                    result = await download_video(video.url, output_dir, filename, proxy)
+                    return {**item, "success": True, "result": result}
+                except ToolError as exc:
+                    return {**item, "success": False, "error": str(exc)}
+
+        results = await asyncio.gather(*(
+            download_one(index, video, filename)
+            for index, (video, filename) in enumerate(zip(videos, filenames), 1)
+        ))
+        succeeded = sum(item["success"] for item in results)
+        return {"success": succeeded == len(results), "succeeded": succeeded,
+                "failed": len(results) - succeeded, "results": results}
+
     @mcp.tool(annotations=READ)
     async def scan_reelshort(url: WebURL) -> dict[str, Any]:
         """Scan a ReelShort series URL for title and episodes in the format required by download_reelshort."""
@@ -173,6 +251,35 @@ def create_server(api: DramaAPI | None = None) -> MCPServer:
             "episodes": [episode.model_dump(exclude_none=True) for episode in episodes],
             "outputPath": output_path,
         })
+
+    @mcp.tool(annotations=WRITE)
+    async def download_reelshort_url(
+        url: WebURL,
+        episode_numbers: Annotated[list[PositiveID], Field(min_length=1, max_length=500)] | None = None,
+        output_path: Annotated[str, Field(min_length=1)] = "./downloads/reelshort",
+    ) -> dict[str, Any]:
+        """Scan a ReelShort series URL and start its download in one call. Pass episode_numbers for a subset; omit to download all scanned episodes. Missing requested episodes fail before submission. Returns a backend task ID; poll get_task for status. Writes files on the backend machine. Use scan_reelshort first when you need to review the episode list before choosing."""
+        raw_scan = await scan_reelshort(url)
+        try:
+            scan = ReelShortScan.model_validate(raw_scan)
+        except ValidationError as exc:
+            raise ToolError("Scan returned invalid metadata or no episodes; no download submitted.") from exc
+        available = {episode.ep_num for episode in scan.episodes}
+        if len(available) != len(scan.episodes):
+            raise ToolError("Scan returned duplicate episode numbers; no download submitted.")
+        selected = set(episode_numbers) if episode_numbers is not None else available
+        missing = selected - available
+        if missing:
+            raise ToolError(f"Requested episodes not found: {sorted(missing)}; no download submitted.")
+        episodes = sorted((episode for episode in scan.episodes if episode.ep_num in selected),
+                          key=lambda episode: episode.ep_num)
+        unresolved = [episode.ep_num for episode in episodes if not episode.m3u8]
+        if unresolved:
+            raise ToolError(
+                f"Selected episodes have no resolved streams: {unresolved}; no download submitted. "
+                "Scan again or use download_video with a supported episode page URL."
+            )
+        return await download_reelshort(scan.seriesTitle, episodes, output_path)
 
     @mcp.tool(annotations=READ)
     async def list_tasks() -> dict[str, Any]:

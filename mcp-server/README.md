@@ -17,7 +17,17 @@ cp mcp-server/.env.example mcp-server/.env
 On Windows, use `.venv\Scripts\python.exe` instead of `.venv/bin/python`.
 The MCP environment is separate from the two API environments.
 
+The server works with clients that support local MCP over stdio, including Codex,
+Claude Desktop, Cursor, VS Code MCP, and other compatible agents. Each client must
+be configured to launch it; updating this checkout does not register every agent
+automatically. No AI model API key is needed.
+
 ## Start the APIs
+
+After installing the API dependencies below, you can start both APIs from the
+repository root with `./run.sh`. It checks readiness and reuses already-running
+APIs. Keep the terminal open. Ctrl+C stops only the processes it started; logs
+are in `logs/movie-api.log` and `logs/backend.log`.
 
 Set up and run each API in its own terminal. These commands consistently use
 `.venv` for both services:
@@ -98,21 +108,59 @@ go to stderr.
 | `list_genres` | Genre names and counts |
 | `get_movie_content` | Metadata, episodes, stream URLs; optional fresh `episode` |
 | `resolve_framextv_m3u8` | Get a verified HLS playlist URL for a FrameXTV movie |
+| `get_7movies_status` | Check local progress and estimated remaining bytes offline |
+| `download_7movies` | Preview offline by default, or explicitly start or resume a 720p MP4 |
+| `stop_7movies` | Stop this session's transfer and keep saved segments |
 | `browse_catalog` | Provider banners and shelves by language |
 | `browse_shelf` | Paginate a shelf; currently supported for ReelShort |
 | `list_browse_services` | Provider names used for browsing |
 | `list_languages` | Available catalog language names |
 | `download_video` | Download a video/stream URL and wait for the backend result |
+| `download_videos` | Download 1–20 video/page URLs in one call, with up to 4 parallel requests |
 | `create_srt` | Check original subtitles first; fall back to Whisper large-v3; return a task ID |
 | `scan_reelshort` | Get a series title and episodes for batch downloading |
 | `download_reelshort` | Submit selected scanned episodes as a background task |
+| `download_reelshort_url` | Scan a series URL and submit selected episodes in one call; returns a task ID |
 | `list_tasks` | Backend task statuses and progress |
 | `get_task` | Poll one task by ID |
 | `get_statistics` | Backend task statistics |
 
 Results are structured JSON objects. List responses use `platforms`, `services`,
 `languages`, or `tasks` keys; other responses retain the API's object shape.
-The two download tools and `create_srt` are marked as writing tools. Other tools are read only.
+The download tools, `stop_7movies` and `create_srt` are marked as writing tools. Other tools are read only.
+
+### 7Movies
+
+These tools run on the MCP host without either API. Use Node.js 20+ and FFmpeg on
+the server's PATH. For a fresh installation, install Chrome and run
+`npm ci --prefix research/7movies` from the repository root. Chrome and Playwright
+are used for playlist discovery. The downloader supports the player's unencrypted
+720p HLS streams with a single fMP4 initialization file and combined audio and video.
+
+Call `get_7movies_status` with the watch URL. The same input to `download_7movies`
+also checks the local cache without contacting the site.
+
+```json
+{"url": "https://7movies.la/movie/1170608/watch"}
+```
+
+To transfer the movie now, call `download_7movies` with explicit confirmation.
+This can use several GB. The tool does not check the device's network type.
+
+```json
+{"url": "https://7movies.la/movie/1170608/watch", "confirm_download": true}
+```
+
+Keep the MCP session open. Poll `get_7movies_status` for progress, completion or
+errors. Call `stop_7movies` with just the URL to pause. Closing the session also
+stops its worker. Only run one session for a given movie at a time. The next
+confirmed call reuses saved segments in `research/downloads/7movies/<id>/`.
+If the playlist expires, include `"refresh": true` in a confirmed call. A changed
+segment layout stops the transfer to avoid mixing versions. The final file goes
+to `~/Downloads/7movies-<id>-720p.mp4`.
+
+Run `node --test research/7movies/download.test.mjs` from the repository root
+to test resume and MP4 assembly with locally generated audio and video.
 
 ### Play a FrameXTV movie
 
@@ -135,6 +183,66 @@ this command:
 ```sh
 ffplay -protocol_whitelist https,tls,tcp,crypto -allowed_segment_extensions jpg,ts -extension_picky 0 'M3U8_URL'
 ```
+
+## Faster agent workflows
+
+Reconnect your MCP client after updating to discover the new tools.
+
+- For known video/stream/episode page URLs, use `download_videos` instead of
+  calling `download_video` repeatedly. It runs three requests concurrently by
+  default; set `concurrency` from 1 to 4. The limit applies to each call, so
+  coordinate multiple agents when sharing a backend.
+- For a ReelShort series URL, use `download_reelshort_url` with `episode_numbers`
+  such as `[1, 2, 3]`. It scans and submits in one tool call, then returns the
+  existing backend task object. Poll `get_task` with its `id`. Omit
+  `episode_numbers` only when all scanned episodes are wanted. Missing episode
+  numbers or selected episodes without resolved streams fail before submission.
+  This uses the existing sequential ReelShort
+  background worker; the improvement saves agent round trips.
+
+Example `download_videos` arguments:
+
+```json
+{
+  "videos": [
+    {"url": "https://cdn.example.com/episode-1.m3u8", "filename": "episode-01.mp4"},
+    {"url": "https://cdn.example.com/episode-2.m3u8", "filename": "episode-02.mp4"}
+  ],
+  "output_dir": "./downloads/example",
+  "concurrency": 2
+}
+```
+
+Batch results contain `success`, `succeeded`, `failed`, and `results` in input
+order. Each item includes a one-based `index`, `url`, `filename`, `success`, and
+either the backend `result` or an `error`. An individual failure does not discard
+other results. Inspect item errors even when the MCP call itself succeeds.
+Optional `proxy` applies to every item. Signed URLs are preserved.
+
+Omitted filenames use a unique batch prefix and item number. Explicit batch
+filenames must start with an ASCII letter/number and contain only ASCII letters,
+numbers, dots, underscores, spaces, or hyphens (up to 180 characters). Directory
+paths, yt-dlp templates, and case-insensitive duplicate names are rejected before
+any downloads start. Choose explicit names that do not conflict with other jobs.
+
+`download_videos` waits for the whole batch. The client timeout must cover all
+waves: with 20 items, concurrency 3 and the default 600-second per-request timeout,
+allow at least 4,260 seconds (`tool_timeout_sec = 4260` in Codex). The existing
+660-second example covers a single download, not a full worst-case batch.
+After a timeout or disconnect, some downloads may still run on the backend;
+inspect the output before retrying. General video downloads have no backend task
+ID. The MCP bridge does not automatically retry writes; the underlying downloader
+may perform its own provider-specific retries.
+
+Parallel downloads can reduce total elapsed time when the backend and provider
+allow it; bandwidth and provider limits still determine transfer speed. These
+tools use the existing downloader and do not require Jev or TypeSafe access.
+
+The backend also downloads native HLS/DASH fragments in parallel (8 by default).
+Tune `DOWNLOAD_CONCURRENT_FRAGMENTS` in the **backend** environment, then restart
+the backend. This setting is separate from MCP batch `concurrency`; three parallel
+videos at 8 fragment workers can use roughly 24 fragment requests. Try fewer if a
+provider throttles. See [backend tuning and benchmark instructions](../backend/README.md#faster-segmented-downloads-through-the-api).
 
 Example requests to your AI client:
 

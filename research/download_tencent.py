@@ -22,7 +22,62 @@ import subprocess
 import urllib.request
 import time
 
-def get_tencent_meta(cid=None, vid=None):
+def extract_ids(url):
+    clean_url = url.strip()
+    cid_match = re.search(r'/x/cover/([a-zA-Z0-9]+)(?:/([a-zA-Z0-9]+))?', clean_url)
+    if cid_match:
+        return cid_match.group(1), cid_match.group(2)
+    page_vid = re.search(r'/x/page/([a-zA-Z0-9]+)', clean_url)
+    if page_vid:
+        return None, page_vid.group(1)
+    wetv_both = re.search(
+        r'wetv\.vip/(?:[^?#]+/)?play/([a-zA-Z0-9]+)(?:-[^/?#]+)?/([a-zA-Z0-9]+)(?:-[^/?#]+)?',
+        clean_url,
+        re.I,
+    )
+    if wetv_both:
+        return wetv_both.group(1), wetv_both.group(2)
+    wetv_series = re.search(
+        r'wetv\.vip/(?:[^?#]+/)?play/([a-zA-Z0-9]+)(?:-[^/?#]+)?/?(?:[?#]|$)',
+        clean_url,
+        re.I,
+    )
+    if wetv_series:
+        return wetv_series.group(1), None
+    q_cid = re.search(r'[?&]cid=([a-zA-Z0-9]+)', clean_url)
+    q_vid = re.search(r'[?&]vid=([a-zA-Z0-9]+)', clean_url)
+    return (q_cid.group(1) if q_cid else None), (q_vid.group(1) if q_vid else None)
+
+def get_wetv_meta(url, cid=None, vid=None):
+    target = url
+    if "wetv.vip" not in url.lower():
+        target = f"https://wetv.vip/en/play/{cid}/{vid}" if (cid and vid) else f"https://wetv.vip/en/play/{cid}"
+    req = urllib.request.Request(target, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://wetv.vip/"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            html = r.read().decode("utf-8", "ignore")
+        chunks = re.findall(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)', html, re.S)
+        decoded = "".join(json.loads(f'"{c}"') for c in chunks)
+        m = re.search(r'\{"locale":"[^"]+","cid":"[^"]*"', decoded)
+        if not m:
+            return None
+        props, _ = json.JSONDecoder().raw_decode(decoded, m.start())
+        album = props.get("album") or {}
+        episodes = props.get("episodes") or []
+        return {
+            "c": {
+                "title": album.get("title") or (props.get("video") or {}).get("title"),
+                "pic": album.get("new_pic_vt_country_calc") or album.get("new_pic_hz_country_calc"),
+                "video_ids": [ep["id"] for ep in episodes if isinstance(ep, dict) and ep.get("id")],
+            }
+        }
+    except Exception as e:
+        print(f"[!] Error fetching WeTV metadata: {e}")
+        return None
+
+def get_tencent_meta(cid=None, vid=None, url=None):
+    if url and "wetv.vip" in url.lower():
+        return get_wetv_meta(url, cid=cid, vid=vid)
     headers = {"User-Agent": "Mozilla/5.0"}
     if cid:
         url = f"https://node.video.qq.com/x/api/float_vinfo2?cid={cid}"
@@ -46,7 +101,7 @@ def trigger_nordvpn(country="hk"):
         return True
     return False
 
-def download_video(url, output_dir="./downloads", filename=None, proxy=None, auto_vpn=True, vpn_country="hk"):
+def download_video(url, output_dir="./downloads", filename=None, proxy=None, cookies=None, auto_vpn=True, vpn_country="hk"):
     os.makedirs(output_dir, exist_ok=True)
     
     # Try local venv yt-dlp first if available
@@ -54,6 +109,7 @@ def download_video(url, output_dir="./downloads", filename=None, proxy=None, aut
     repo_root = os.path.dirname(script_dir)
     venv_yt_dlp = os.path.join(repo_root, "backend", ".venv", "bin", "yt-dlp")
     yt_dlp = venv_yt_dlp if os.path.exists(venv_yt_dlp) else "yt-dlp"
+    plugin_dir = os.path.join(repo_root, "backend", "yt_dlp_plugins")
     
     print(f"[*] Target URL: {url}")
     print(f"[*] Output Directory: {output_dir}")
@@ -65,9 +121,15 @@ def download_video(url, output_dir="./downloads", filename=None, proxy=None, aut
         yt_dlp,
         "-o", out_tmpl,
         "--no-playlist",
+        "--concurrent-fragments", "8",
         "-f", "bestvideo+bestaudio/best",
         "--merge-output-format", "mp4"
     ]
+    if "wetv.vip" in url.lower() and os.path.isdir(plugin_dir):
+        cmd.extend(["--plugin-dirs", plugin_dir])
+    cookies = cookies or os.getenv("WETV_COOKIES_FILE") or os.getenv("TENCENT_COOKIES_FILE")
+    if cookies and os.path.isfile(cookies):
+        cmd.extend(["--cookies", cookies])
     if proxy:
         cmd.extend(["--proxy", proxy])
     cmd.append(url)
@@ -102,6 +164,7 @@ def main():
     parser.add_argument("--vpn", action="store_true", help="Connect NordVPN to Hong Kong before downloading")
     parser.add_argument("--vpn-country", default="hk", help="Country code for NordVPN connection (default: hk)")
     parser.add_argument("--proxy", help="HTTP/SOCKS proxy for bypassing geo-restrictions", default=None)
+    parser.add_argument("--cookies", help="Netscape cookies.txt file for VIP content", default=None)
     parser.add_argument("--output", help="Output directory", default="./downloads")
     
     args = parser.parse_args()
@@ -111,20 +174,14 @@ def main():
         trigger_nordvpn(args.vpn_country)
     
     # Extract CID and VID
-    cid_match = re.search(r'/x/cover/([a-zA-Z0-9]+)(?:/([a-zA-Z0-9]+))?', args.url)
-    cid = cid_match.group(1) if cid_match else None
-    vid = cid_match.group(2) if (cid_match and cid_match.group(2)) else None
-    
-    if not vid:
-        page_vid = re.search(r'/x/page/([a-zA-Z0-9]+)', args.url)
-        if page_vid:
-            vid = page_vid.group(1)
+    cid, vid = extract_ids(args.url)
+    is_wetv = "wetv.vip" in args.url.lower()
 
     print("=" * 60)
-    print("🎬 Tencent Video Downloader")
+    print("🎬 Tencent Video / WeTV Downloader")
     print("=" * 60)
     
-    meta = get_tencent_meta(cid=cid, vid=vid)
+    meta = get_tencent_meta(cid=cid, vid=vid, url=args.url)
     title = "Tencent Video"
     video_ids = []
     if meta and "c" in meta:
@@ -147,7 +204,7 @@ def main():
         if not video_ids:
             print("[!] Could not retrieve episode list for this series.")
             print("[!] Falling back to single video download.")
-            download_video(args.url, output_dir=series_output_dir, proxy=args.proxy)
+            download_video(args.url, output_dir=series_output_dir, proxy=args.proxy, cookies=args.cookies)
             return
 
         total_episodes = len(video_ids)
@@ -166,11 +223,15 @@ def main():
 
         for ep_num in range(start_ep, end_ep + 1):
             ep_vid = video_ids[ep_num - 1]
-            ep_url = f"https://v.qq.com/x/cover/{cid}/{ep_vid}.html"
+            ep_url = (
+                f"https://wetv.vip/en/play/{cid}/{ep_vid}"
+                if is_wetv
+                else f"https://v.qq.com/x/cover/{cid}/{ep_vid}.html"
+            )
             filename = f"{safe_title} - EP{ep_num:02d} [{ep_vid}].%(ext)s"
             
             print(f"\n[{ep_num}/{end_ep}] Downloading Episode {ep_num} ({ep_vid})...")
-            ok = download_video(ep_url, output_dir=series_output_dir, filename=filename, proxy=args.proxy)
+            ok = download_video(ep_url, output_dir=series_output_dir, filename=filename, proxy=args.proxy, cookies=args.cookies)
             if ok:
                 success_count += 1
             else:
@@ -187,7 +248,7 @@ def main():
     else:
         print(f"[*] Downloading single video from: {args.url}")
         print("[*] Tip: Add --all to download all episodes of this series, or --range <start> <end> for a subset.\n")
-        download_video(args.url, output_dir=series_output_dir, proxy=args.proxy)
+        download_video(args.url, output_dir=series_output_dir, proxy=args.proxy, cookies=args.cookies)
 
 if __name__ == "__main__":
     main()

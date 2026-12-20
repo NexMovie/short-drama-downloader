@@ -37,6 +37,7 @@ def test_detect_platform():
         ("https://www.goodshort.com/drama/his-forgotten-wife-is-a-mafia-principessa-31001792583", "goodshort"),
         ("https://www.flextv.cc/episodes/episode-1-awakening-of-the-shadow-king-r0OBpkAnXA", "flextv"),
         ("https://v.qq.com/x/cover/mzc00200mtosufd/g4102i34lqo.html", "tencent"),
+        ("https://wetv.vip/en/play/9wcw50c08huomxh/z41029wg748-Tai_Sui", "tencent"),
     ]
     for url, exp_plat in cases:
         r = client.get(f"/api/movie/detect?url={url}")

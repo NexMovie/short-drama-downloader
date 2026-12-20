@@ -1,11 +1,17 @@
 import re
 import os
+import sys
+import shutil
 import json
 import asyncio
+from pathlib import Path
 import httpx
 from typing import Dict, Any, List, Optional
 from loguru import logger
 from services.movie.movie_base import MovieContentResponse, EpisodeItem
+
+_WETV_PLUGIN_DIR = Path(__file__).resolve().parents[2] / "yt_dlp_plugins"
+
 
 class TencentVideoService:
     """
@@ -20,19 +26,38 @@ class TencentVideoService:
             "Referer": "https://v.qq.com/",
         }
 
+    @staticmethod
+    def _yt_dlp_executable() -> str:
+        if shutil.which("yt-dlp"):
+            return "yt-dlp"
+        venv_bin = Path(sys.executable).with_name("yt-dlp")
+        return str(venv_bin) if venv_bin.exists() else "yt-dlp"
+
+    @staticmethod
+    def _wetv_extra_args(url: str) -> List[str]:
+        extra: List[str] = []
+        if "wetv.vip" in url.lower() and _WETV_PLUGIN_DIR.is_dir():
+            extra.extend(["--plugin-dirs", str(_WETV_PLUGIN_DIR)])
+        cookies_file = os.getenv("WETV_COOKIES_FILE") or os.getenv("TENCENT_COOKIES_FILE")
+        if cookies_file and os.path.isfile(cookies_file):
+            extra.extend(["--cookies", cookies_file])
+        return extra
+
     def extract_ids(self, url: str) -> tuple[Optional[str], Optional[str]]:
         """
-        Extract cover_id (cid) and video_id (vid) from Tencent Video URL.
+        Extract cover_id (cid) and video_id (vid) from Tencent Video or WeTV URL.
         Formats supported:
         - https://v.qq.com/x/cover/mzc00200mtosufd/g4102i34lqo.html
         - https://v.qq.com/x/cover/mzc00200mtosufd.html
         - https://v.qq.com/x/page/g4102i34lqo.html
         - https://m.v.qq.com/x/m/play?cid=mzc00200mtosufd&vid=g4102i34lqo
+        - https://wetv.vip/en/play/9wcw50c08huomxh/z41029wg748-Tai_Sui
+        - https://wetv.vip/en/play/u37kgfnfzs73kiu-You-Are-My-Glory
         """
         clean_url = url.strip()
 
         # Cover + Episode: /x/cover/<cid>/<vid>.html
-        match_both = re.search(r'/x/cover/([a-zA-Z0-9]+)/([a-zA-Z0-9]+)\.html', clean_url)
+        match_both = re.search(r'/x/cover/([a-zA-Z0-9]+)/([a-zA-Z0-9]+)(?:\.html)?', clean_url)
         if match_both:
             return match_both.group(1), match_both.group(2)
 
@@ -42,9 +67,27 @@ class TencentVideoService:
             return match_cover.group(1), None
 
         # Page only: /x/page/<vid>.html
-        match_page = re.search(r'/x/page/([a-zA-Z0-9]+)\.html', clean_url)
+        match_page = re.search(r'/x/page/([a-zA-Z0-9]+)(?:\.html)?', clean_url)
         if match_page:
             return None, match_page.group(1)
+
+        # WeTV play episode: /play/<cid>-slug/<vid>-slug
+        match_wetv_both = re.search(
+            r'wetv\.vip/(?:[^?#]+/)?play/([a-zA-Z0-9]+)(?:-[^/?#]+)?/([a-zA-Z0-9]+)(?:-[^/?#]+)?',
+            clean_url,
+            re.I,
+        )
+        if match_wetv_both:
+            return match_wetv_both.group(1), match_wetv_both.group(2)
+
+        # WeTV play series: /play/<cid>-slug
+        match_wetv_series = re.search(
+            r'wetv\.vip/(?:[^?#]+/)?play/([a-zA-Z0-9]+)(?:-[^/?#]+)?/?(?:[?#]|$)',
+            clean_url,
+            re.I,
+        )
+        if match_wetv_series:
+            return match_wetv_series.group(1), None
 
         # Query params: cid=... & vid=...
         cid_match = re.search(r'[?&]cid=([a-zA-Z0-9]+)', clean_url)
@@ -53,6 +96,97 @@ class TencentVideoService:
         vid = vid_match.group(1) if vid_match else None
 
         return cid, vid
+
+    @staticmethod
+    def parse_wetv_rsc_props(html: str) -> Optional[Dict[str, Any]]:
+        chunks = re.findall(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)', html, re.S)
+        if not chunks:
+            return None
+        decoded_parts = []
+        for chunk in chunks:
+            try:
+                decoded_parts.append(json.loads(f'"{chunk}"'))
+            except json.JSONDecodeError:
+                continue
+        decoded = "".join(decoded_parts)
+        match = re.search(r'\{"locale":"[^"]+","cid":"[^"]*"', decoded)
+        if not match:
+            return None
+        try:
+            props, _ = json.JSONDecoder().raw_decode(decoded, match.start())
+            return props if isinstance(props, dict) else None
+        except json.JSONDecodeError:
+            return None
+
+    async def _fetch_wetv_metadata(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        cid: Optional[str],
+        vid: Optional[str],
+    ) -> Optional[Dict[str, Any]]:
+        target_url = url
+        if "wetv.vip" not in url.lower() or "/embed/" in url.lower():
+            if cid and vid:
+                target_url = f"https://wetv.vip/en/play/{cid}/{vid}"
+            elif cid:
+                target_url = f"https://wetv.vip/en/play/{cid}"
+            elif vid:
+                target_url = f"https://wetv.vip/embed/index.html?vid={vid}"
+
+        res = await client.get(
+            target_url,
+            headers={**self.headers, "Referer": "https://wetv.vip/"},
+            follow_redirects=True,
+        )
+        if res.status_code != 200:
+            return None
+
+        props = self.parse_wetv_rsc_props(res.text)
+        if not props:
+            return None
+
+        album = props.get("album") or {}
+        video = props.get("video") or {}
+        resolved_cid = props.get("cid") or album.get("id") or cid
+        title = album.get("title") or video.get("title") or "WeTV Video"
+        description = album.get("description")
+        poster = (
+            album.get("new_pic_vt_country_calc")
+            or album.get("new_pic_hz_country_calc")
+            or video.get("pic_1280_720")
+            or video.get("pic_496_280")
+        )
+        raw_episodes = props.get("episodes") or ([] if not video.get("id") else [video])
+        episodes: List[EpisodeItem] = []
+        for idx, ep in enumerate(raw_episodes):
+            if not isinstance(ep, dict) or not ep.get("id"):
+                continue
+            ep_vid = ep["id"]
+            ep_page_url = (
+                f"https://wetv.vip/en/play/{resolved_cid}/{ep_vid}"
+                if resolved_cid
+                else f"https://wetv.vip/embed/index.html?vid={ep_vid}"
+            )
+            episodes.append(
+                EpisodeItem(
+                    episode_number=idx + 1,
+                    title=ep.get("title") or f"Episode {idx + 1}",
+                    thumbnail=ep.get("pic_1280_720") or ep.get("pic_496_280") or ep.get("pic_latest_hz") or poster,
+                    duration=int(ep["duration"]) if ep.get("duration") else None,
+                    stream_url=None,
+                    quality="1080p",
+                    page_url=ep_page_url,
+                )
+            )
+
+        return {
+            "cid": resolved_cid,
+            "title": title,
+            "description": description,
+            "poster": poster,
+            "episodes": episodes,
+        }
 
     @staticmethod
     def trigger_nordvpn(country: str = "hk") -> bool:
@@ -71,7 +205,8 @@ class TencentVideoService:
         """
         proxy = proxy or os.getenv("TENCENT_PROXY") or os.getenv("HTTP_PROXY") or os.getenv("ALL_PROXY")
         
-        cmd = ["yt-dlp", "--dump-json", "--no-warnings", "--no-playlist"]
+        cmd = [self._yt_dlp_executable(), "--dump-json", "--no-warnings", "--no-playlist"]
+        cmd.extend(self._wetv_extra_args(video_url))
         if proxy:
             cmd.extend(["--proxy", proxy])
         cmd.append(video_url)
@@ -127,8 +262,21 @@ class TencentVideoService:
         episodes: List[EpisodeItem] = []
 
         async with httpx.AsyncClient(headers=self.headers, timeout=15.0) as client:
-            # Case 1: Series / Cover available (CID)
-            if cid:
+            # Case 0: WeTV international (wetv.vip)
+            if "wetv.vip" in url.lower():
+                try:
+                    wetv_meta = await self._fetch_wetv_metadata(client, url, cid, vid)
+                    if wetv_meta:
+                        cid = wetv_meta.get("cid") or cid
+                        title = wetv_meta.get("title") or title
+                        description = wetv_meta.get("description")
+                        poster = wetv_meta.get("poster")
+                        episodes = wetv_meta.get("episodes") or []
+                except Exception as e:
+                    logger.error(f"Failed to query WeTV metadata for {url}: {e}")
+
+            # Case 1: Series / Cover available (CID) on v.qq.com
+            if not episodes and cid and "wetv.vip" not in url.lower():
                 try:
                     res = await client.get(f"https://node.video.qq.com/x/api/float_vinfo2?cid={cid}")
                     if res.status_code == 200:
@@ -176,8 +324,8 @@ class TencentVideoService:
                 except Exception as e:
                     logger.error(f"Failed to query Tencent float_vinfo2 for cid {cid}: {e}")
 
-            # Case 2: Only VID provided
-            elif vid:
+            # Case 2: Only VID provided on v.qq.com
+            elif not episodes and vid and "wetv.vip" not in url.lower():
                 try:
                     res = await client.get(f"https://node.video.qq.com/x/api/float_vinfo2?vid={vid}")
                     if res.status_code == 200:
@@ -206,7 +354,11 @@ class TencentVideoService:
             target_ep_idx = episode - 1
         elif vid and episodes:
             for idx, ep in enumerate(episodes):
-                if ep.page_url and f"/{vid}." in ep.page_url:
+                if ep.page_url and (
+                    f"/{vid}." in ep.page_url
+                    or ep.page_url.endswith(f"/{vid}")
+                    or f"vid={vid}" in ep.page_url
+                ):
                     target_ep_idx = idx
                     break
 
@@ -244,15 +396,27 @@ class TencentVideoService:
         """
         os.makedirs(output_dir, exist_ok=True)
         proxy = proxy or os.getenv("TENCENT_PROXY") or os.getenv("HTTP_PROXY") or os.getenv("ALL_PROXY")
-        
+
+        # Native HLS/DASH can overlap fragment requests without lowering quality.
+        # Keep the setting bounded: batch downloads multiply this connection count.
+        try:
+            fragment_workers = int(os.getenv("DOWNLOAD_CONCURRENT_FRAGMENTS", "8"))
+            if not 1 <= fragment_workers <= 32:
+                raise ValueError("out of range")
+        except ValueError:
+            logger.warning("DOWNLOAD_CONCURRENT_FRAGMENTS must be an integer from 1 to 32; using 8")
+            fragment_workers = 8
+
         output_tmpl = os.path.join(output_dir, filename if filename else "%(title)s.%(ext)s")
         cmd = [
-            "yt-dlp",
+            self._yt_dlp_executable(),
             "-o", output_tmpl,
             "--no-playlist",
+            "--concurrent-fragments", str(fragment_workers),
             "-f", "bestvideo+bestaudio/best",
             "--merge-output-format", "mp4"
         ]
+        cmd.extend(self._wetv_extra_args(url))
         if proxy:
             cmd.extend(["--proxy", proxy])
         cmd.append(url)

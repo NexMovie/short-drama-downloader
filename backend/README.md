@@ -102,6 +102,45 @@ Once running, visit:
 }
 ```
 
+### Faster segmented downloads through the API
+
+The shared video download endpoint uses **8 concurrent fragments** by default
+for yt-dlp's native HLS/DASH downloader. This overlaps segment requests without
+changing the selected video/audio quality. MCP `download_video`, MCP
+`download_videos`, and frontend requests to `/api/movie/download` use this setting.
+
+Set this in the **backend's** environment or `backend/.env`, then restart the
+backend:
+
+```env
+DOWNLOAD_CONCURRENT_FRAGMENTS=8
+```
+
+Accepted values are integers from 1 to 32; invalid values warn and fall back to 8.
+Use 1 to restore serial fragment transfers, or try 2–4 if a provider throttles
+concurrent requests. This is per download: three simultaneous videos at the
+default setting can use roughly 24 fragment requests. More connections are not
+always faster. Existing proxy settings continue to apply.
+
+This accelerates segmented transfers when request latency is a bottleneck. It
+does not accelerate direct MP4 transfers, metadata extraction, or the separate
+ReelShort FFmpeg batch worker. Standalone scripts under `research/` also keep
+their existing transfer settings. See the official
+[yt-dlp download options](https://github.com/yt-dlp/yt-dlp#download-options).
+
+To reproduce the local benchmark from the repository root:
+
+```sh
+backend/.venv/bin/python research/benchmark_hls.py
+```
+
+The benchmark creates temporary HLS video/audio, serves fragments on localhost
+with 80 ms simulated delay, and compares 1 versus 8 workers over three runs each.
+It verifies codec, packet counts and duration, uses fresh output files, and cleans
+up the media afterward. It requires yt-dlp, FFmpeg and ffprobe, and contacts no
+external provider. Its result demonstrates latency-bound HLS performance, not a
+guaranteed speedup for every CDN or network.
+
 ### 📥 Tencent Video CLI Downloader (`research/download_tencent.py`)
 
 A specialized CLI utility is available under `research/download_tencent.py` to download individual episodes or batch-download full Tencent Video series:

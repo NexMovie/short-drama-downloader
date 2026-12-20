@@ -21,7 +21,7 @@ class TencentService(BaseMovieService):
 
     def extract_ids(self, url: str) -> tuple[Optional[str], Optional[str]]:
         clean_url = url.strip()
-        match_both = re.search(r'/x/cover/([a-zA-Z0-9]+)/([a-zA-Z0-9]+)\.html', clean_url)
+        match_both = re.search(r'/x/cover/([a-zA-Z0-9]+)/([a-zA-Z0-9]+)(?:\.html)?', clean_url)
         if match_both:
             return match_both.group(1), match_both.group(2)
 
@@ -29,13 +29,119 @@ class TencentService(BaseMovieService):
         if match_cover:
             return match_cover.group(1), None
 
-        match_page = re.search(r'/x/page/([a-zA-Z0-9]+)\.html', clean_url)
+        match_page = re.search(r'/x/page/([a-zA-Z0-9]+)(?:\.html)?', clean_url)
         if match_page:
             return None, match_page.group(1)
+
+        match_wetv_both = re.search(
+            r'wetv\.vip/(?:[^?#]+/)?play/([a-zA-Z0-9]+)(?:-[^/?#]+)?/([a-zA-Z0-9]+)(?:-[^/?#]+)?',
+            clean_url,
+            re.I,
+        )
+        if match_wetv_both:
+            return match_wetv_both.group(1), match_wetv_both.group(2)
+
+        match_wetv_series = re.search(
+            r'wetv\.vip/(?:[^?#]+/)?play/([a-zA-Z0-9]+)(?:-[^/?#]+)?/?(?:[?#]|$)',
+            clean_url,
+            re.I,
+        )
+        if match_wetv_series:
+            return match_wetv_series.group(1), None
 
         cid_match = re.search(r'[?&]cid=([a-zA-Z0-9]+)', clean_url)
         vid_match = re.search(r'[?&]vid=([a-zA-Z0-9]+)', clean_url)
         return (cid_match.group(1) if cid_match else None), (vid_match.group(1) if vid_match else None)
+
+    @staticmethod
+    def parse_wetv_rsc_props(html: str) -> Optional[Dict[str, Any]]:
+        chunks = re.findall(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)', html, re.S)
+        if not chunks:
+            return None
+        decoded_parts = []
+        for chunk in chunks:
+            try:
+                decoded_parts.append(json.loads(f'"{chunk}"'))
+            except json.JSONDecodeError:
+                continue
+        decoded = "".join(decoded_parts)
+        match = re.search(r'\{"locale":"[^"]+","cid":"[^"]*"', decoded)
+        if not match:
+            return None
+        try:
+            props, _ = json.JSONDecoder().raw_decode(decoded, match.start())
+            return props if isinstance(props, dict) else None
+        except json.JSONDecodeError:
+            return None
+
+    async def _get_wetv_content(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        cid: Optional[str],
+        vid: Optional[str],
+    ) -> Optional[MovieContentResponse]:
+        target_url = url
+        if "wetv.vip" not in url.lower() or "/embed/" in url.lower():
+            if cid and vid:
+                target_url = f"https://wetv.vip/en/play/{cid}/{vid}"
+            elif cid:
+                target_url = f"https://wetv.vip/en/play/{cid}"
+            elif vid:
+                target_url = f"https://wetv.vip/embed/index.html?vid={vid}"
+
+        res = await client.get(target_url, headers={**self.headers, "Referer": "https://wetv.vip/"}, follow_redirects=True)
+        if res.status_code != 200:
+            return None
+
+        props = self.parse_wetv_rsc_props(res.text)
+        if not props:
+            return None
+
+        album = props.get("album") or {}
+        video = props.get("video") or {}
+        resolved_cid = props.get("cid") or album.get("id") or cid
+        title = album.get("title") or video.get("title") or "WeTV Video"
+        description = album.get("description")
+        poster = (
+            album.get("new_pic_vt_country_calc")
+            or album.get("new_pic_hz_country_calc")
+            or video.get("pic_1280_720")
+            or video.get("pic_496_280")
+        )
+        raw_episodes = props.get("episodes") or ([] if not video.get("id") else [video])
+        episodes: List[EpisodeItem] = []
+        for idx, ep in enumerate(raw_episodes):
+            if not isinstance(ep, dict) or not ep.get("id"):
+                continue
+            ep_vid = ep["id"]
+            ep_page_url = (
+                f"https://wetv.vip/en/play/{resolved_cid}/{ep_vid}"
+                if resolved_cid
+                else f"https://wetv.vip/embed/index.html?vid={ep_vid}"
+            )
+            episodes.append(
+                EpisodeItem(
+                    episode_number=idx + 1,
+                    title=ep.get("title") or f"Episode {idx + 1}",
+                    thumbnail=ep.get("pic_1280_720") or ep.get("pic_496_280") or ep.get("pic_latest_hz") or poster,
+                    duration=int(ep["duration"]) if ep.get("duration") else None,
+                    stream_url=None,
+                    quality="1080p",
+                    page_url=ep_page_url,
+                )
+            )
+
+        return MovieContentResponse(
+            platform="tencent",
+            title=title,
+            slug=resolved_cid or vid or "wetv-video",
+            description=description,
+            poster=poster,
+            total_episodes=len(episodes),
+            source_url=url,
+            episodes=episodes,
+        )
 
     async def get_movie_content(self, url: str, episode: Optional[int] = None) -> MovieContentResponse:
         cid, vid = self.extract_ids(url)
@@ -48,6 +154,13 @@ class TencentService(BaseMovieService):
         episodes: List[EpisodeItem] = []
 
         async with httpx.AsyncClient(headers=self.headers, timeout=15.0) as client:
+            if "wetv.vip" in url.lower():
+                try:
+                    wetv_content = await self._get_wetv_content(client, url, cid, vid)
+                    if wetv_content and wetv_content.episodes:
+                        return wetv_content
+                except Exception as e:
+                    logger.error(f"Error querying WeTV metadata for {url}: {e}")
             if cid:
                 try:
                     res = await client.get(f"https://node.video.qq.com/x/api/float_vinfo2?cid={cid}")
