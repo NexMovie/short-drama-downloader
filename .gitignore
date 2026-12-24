@@ -35,3 +35,8 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local playlist, temporary download URL and in-progress segments
+/Avengers-Doomsday-2026-M3U8/M3U8-Link.txt
+/Avengers-Doomsday-2026-M3U8/Download-Link.txt
+/Avengers-Doomsday-2026-M3U8/.*.parts/
