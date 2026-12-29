@@ -10,6 +10,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import AfterValidator, BaseModel, Field, HttpUrl, StrictBool, ValidationError
 
+from aiyu import download_episode
 from api_client import DramaAPI, Settings
 from framextv import resolve_movie_playlist
 from sevenmovies import SevenMovies
@@ -71,6 +72,7 @@ def create_server(api: DramaAPI | None = None) -> MCPServer:
         instructions=(
             "Browse short dramas, resolve public episode streams, and download using the existing APIs. "
             "Use list_platforms and list_browse_services to discover providers. "
+            "Use download_aiyu_episode for an Aiyu episode or matched Hongguo series 7704199196974255128 or 7537619603967462425. "
             "For 7movies.la URLs use get_7movies_status offline and preview_7movies for a requested one-minute sample. Only call download_7movies "
             "with confirm_download=true when the user explicitly asks to transfer the movie now. "
             "Use stop_7movies to pause it. These tools run locally in this MCP session. "
@@ -86,6 +88,15 @@ def create_server(api: DramaAPI | None = None) -> MCPServer:
         ),
         lifespan=lifespan,
     )
+
+    @mcp.tool(annotations=WRITE)
+    async def download_aiyu_episode(
+        url: WebURL,
+        episode: PositiveID,
+        output_dir: Annotated[str, Field(min_length=1, max_length=4096)] | None = None,
+    ) -> dict[str, Any]:
+        """Save one playable Aiyu episode as MP4 in local Downloads or output_dir. Accepts https://aiyushort.com/video/NUMBER or Hongguo series 7704199196974255128 or 7537619603967462425. Opens Chrome and records playback in real time for up to eight minutes. Never overwrites an existing file."""
+        return await download_episode(url, episode, output_dir)
 
     @mcp.tool(annotations=READ)
     async def list_platforms() -> dict[str, Any]:

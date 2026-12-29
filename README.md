@@ -6,7 +6,8 @@ Python APIs and Vue interface in this repository.
 - [Movie API](movie-api/README.md): search, catalogs, metadata, and episode streams.
 - [Downloader backend](backend/README.md): downloads and background tasks.
 - [MCP server](mcp-server/README.md) connects an AI client to local stdio tools for FrameXTV
-  playlist resolution, [resumable 7Movies downloads](mcp-server/README.md#7movies),
+  playlist resolution, [Aiyu episode recording](mcp-server/README.md#aiyu-episodes),
+  [resumable 7Movies downloads](mcp-server/README.md#7movies),
   and SRT creation.
 
 For MCP setup, start with the [installation and client configuration guide](mcp-server/README.md).

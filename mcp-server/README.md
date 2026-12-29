@@ -116,6 +116,7 @@ go to stderr.
 | `browse_shelf` | Paginate a shelf; currently supported for ReelShort |
 | `list_browse_services` | Provider names used for browsing |
 | `list_languages` | Available catalog language names |
+| `download_aiyu_episode` | Record one playable episode in Chrome and save a verified local MP4 |
 | `download_video` | Download a video/stream URL and wait for the backend result |
 | `download_videos` | Download 1–20 video/page URLs in one call, with up to 4 parallel requests |
 | `create_srt` | Check original subtitles first; fall back to Whisper large-v3; return a task ID |
@@ -129,6 +130,34 @@ go to stderr.
 Results are structured JSON objects. List responses use `platforms`, `services`,
 `languages`, or `tasks` keys; other responses retain the API's object shape.
 The download tools, `stop_7movies` and `create_srt` are marked as writing tools. Other tools are read only.
+
+### Aiyu episodes
+
+Call `download_aiyu_episode` with the series URL and a one-based episode number.
+For example, the following call selects episode 6 of 姐妹话事人：我的婆婆我罩着.
+
+```json
+{"url":"https://hongguoduanju.com/player/7704199196974255128","episode":6}
+```
+
+This Hongguo series has a verified match on [Aiyu](https://aiyushort.com/video/129903).
+For 驯野, use `https://hongguoduanju.com/player/7537619603967462425` or its
+[matching Aiyu page](https://aiyushort.com/video/37724). Both Hongguo URLs
+trigger title verification before recording. For other shows, supply the exact
+`https://aiyushort.com/video/NUMBER` page. The tool has no general Hongguo search.
+
+Install the Python requirements above and have Google Chrome, a graphical
+desktop, FFmpeg and ffprobe available on the MCP host. Neither API is required.
+Leave the temporary Chrome window open and playback uninterrupted. The tool
+records the player's own video and audio in real time, then encodes H.264/AAC.
+It supports episodes up to eight minutes, rejects protected playback and
+checks both track lengths and decoding before publishing the file.
+
+The default destination is `~/Downloads/<series title>/006.mp4` for the matched
+show or `~/Downloads/Aiyu-<id>/006.mp4` for direct URLs. Pass `output_dir` to
+select another directory. Existing files are preserved. The result includes
+`output_path`, `source_url`, `method`, duration, size and dimensions. Allow
+660 seconds for the client timeout. Reconnect your MCP client after updating.
 
 ### 7Movies
 
