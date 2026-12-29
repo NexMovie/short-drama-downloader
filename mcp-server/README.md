@@ -116,7 +116,7 @@ go to stderr.
 | `browse_shelf` | Paginate a shelf; currently supported for ReelShort |
 | `list_browse_services` | Provider names used for browsing |
 | `list_languages` | Available catalog language names |
-| `download_aiyu_episode` | Record one playable episode in Chrome and save a verified local MP4 |
+| `download_aiyu_episode` | Download one verified public episode from a matched source and save it locally |
 | `download_video` | Download a video/stream URL and wait for the backend result |
 | `download_videos` | Download 1–20 video/page URLs in one call, with up to 4 parallel requests |
 | `create_srt` | Check original subtitles first; fall back to Whisper large-v3; return a task ID |
@@ -133,31 +133,35 @@ The download tools, `stop_7movies` and `create_srt` are marked as writing tools.
 
 ### Aiyu episodes
 
-Call `download_aiyu_episode` with the series URL and a one-based episode number.
-For example, the following call selects episode 6 of 姐妹话事人：我的婆婆我罩着.
+Use `download_aiyu_episode` with a supported series URL and a one-based
+episode number. The URL identifies the series. The result tells you which
+provider supplied the file in `source_url`.
 
 ```json
-{"url":"https://hongguoduanju.com/player/7704199196974255128","episode":6}
+{"url":"https://aiyushort.com/video/37724","episode":6}
 ```
 
-This Hongguo series has a verified match on [Aiyu](https://aiyushort.com/video/129903).
-For 驯野, use `https://hongguoduanju.com/player/7537619603967462425` or its
-[matching Aiyu page](https://aiyushort.com/video/37724). Both Hongguo URLs
-trigger title verification before recording. For other shows, supply the exact
-`https://aiyushort.com/video/NUMBER` page. The tool has no general Hongguo search.
+| Aiyu ID | Hongguo ID | Media source |
+| --- | --- | --- |
+| 37724 | 7537619603967462425 | [ReelShort edition of 驯野](https://www.reelshort.com/zh-TW/movie/68bfd6a681d521b91500ed80), currently episodes 1–8 |
+| 129903 | 7704199196974255128 | [Hongguo public MP4](https://hongguoduanju.com/player/7704199196974255128), episode 1 only |
 
-Install the Python requirements above and have Google Chrome, a graphical
-desktop, FFmpeg and ffprobe available on the MCP host. Neither API is required.
-Leave the temporary Chrome window open and playback uninterrupted. The tool
-records the player's own video and audio in real time, then encodes H.264/AAC.
-It supports episodes up to eight minutes, rejects protected playback and
-checks both track lengths and decoding before publishing the file.
+Use `https://aiyushort.com/video/ID`, `https://hongguoduanju.com/player/ID`
+or `https://hongguoduanju.com/detail?series_id=ID`. Only the listed matches
+are supported. Provider editions can have different cuts, subtitles and runtimes.
+For a separate public media URL use `download_video`.
 
-The default destination is `~/Downloads/<series title>/006.mp4` for the matched
-show or `~/Downloads/Aiyu-<id>/006.mp4` for direct URLs. Pass `output_dir` to
-select another directory. Existing files are preserved. The result includes
-`output_path`, `source_url`, `method`, duration, size and dimensions. Allow
-660 seconds for the client timeout. Reconnect your MCP client after updating.
+The MCP host needs FFmpeg and ffprobe on its PATH. This tool runs without
+the backend APIs, Chrome, a desktop or Playwright. It copies the original MP4
+(`direct_mp4`) or fetches ordered HLS segments and remuxes with FFmpeg
+`-c copy` (`direct_hls`). It checks audio and video duration and runs a full
+decode check. Unavailable, paid, encrypted and incomplete sources fail without
+creating a final file. There is no playback recording fallback.
+
+The default destination for the example is `~/Downloads/驯野/direct/006.mp4`.
+This keeps direct downloads separate from earlier recordings. Pass `output_dir`
+to choose a different folder. Existing files are preserved. Reconnect your
+stdio client after updating the code.
 
 ### 7Movies
 
